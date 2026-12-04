@@ -216,7 +216,7 @@ async function postsWithMeta(accountId, whereSql, params) {
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me,
             (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count,
             (EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id) OR p.account_id = $1) AS can_comment, 
-            EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id)) AS following
+            (EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id)) AS following
      FROM posts p JOIN profiles pr ON pr.account_id = p.account_id
      WHERE p.status = 'active' ${whereSql}
      ORDER BY p.created_at DESC LIMIT 100`, params);
