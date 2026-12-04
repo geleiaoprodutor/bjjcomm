@@ -24,7 +24,7 @@ function categoryFromBirthdate(bd) {
   if (a <= 55) return `Master 5 (${a} anos)`;
   return `Master 6 (${a} anos)`;
 }
-function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 const BELT_COLORS = { Branca: '#f2f2f2', Azul: '#2563eb', Roxa: '#7c3aed', Marrom: '#7b4b26', Preta: '#16161a' };
 function beltHTML(belt, degree, small) {
   const color = BELT_COLORS[belt] || '#888';
@@ -91,8 +91,22 @@ function postCard(p, hideFollow) {
   </article>`;
 }
 window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
-window.followAthlete = async (id, btn) => { try { await api(`/api/follow/${id}`, { method: 'POST' }); btn.textContent = 'Seguindo ✓'; renderMyFollows(); loadFeeds(); } catch (e) { alert(e.message); } };
-window.unfollowAthlete = async (id) => { try { await api(`/api/follow/${id}`, { method: 'DELETE' }); renderMyFollows(); loadFeeds(); } catch (e) { alert(e.message); } };
+window.followAthlete = async (id, btn) => { try { await api(`/api/follow/${id}`, { method: 'POST' }); if (btn) btn.textContent = 'Seguindo ✓'; afterFollowChange(); } catch (e) { alert(e.message); } };
+window.unfollowAthlete = async (id) => { try { await api(`/api/follow/${id}`, { method: 'DELETE' }); afterFollowChange(); } catch (e) { alert(e.message); } };
+async function afterFollowChange() {
+  if (currentFollows) showFollowsList(currentFollows.id, currentFollows.kind, currentFollows.panelId);
+  loadFeeds();
+  if (me?.account?.id) refreshCounts(me.account.id);
+  if (currentAthleteId && currentAthleteId !== me?.account?.id) refreshCounts(currentAthleteId);
+}
+// Atualiza só os números do perfil (sem recarregar a tela toda)
+async function refreshCounts(id) {
+  try {
+    const d = await api(`/api/athletes/${id}`);
+    const set = (k, v) => { const el = document.getElementById(`fc-${k}-${id}`); if (el) el.textContent = v; };
+    set('posts', d.stats.trainings); set('followers', d.followers_count); set('following', d.following_count);
+  } catch { /* números ficam como estavam */ }
+}
 window.reportPost = async (id) => {
   const reason = prompt('Motivo da denúncia:\n1 conteúdo impróprio/nudez\n2 besteira/fora do tema\n3 propaganda/divulgação\n4 spam\n5 outro\nDigite o número:');
   const map = { '1': 'conteúdo impróprio/nudez', '2': 'besteira/fora do tema', '3': 'propaganda/divulgação', '4': 'spam', '5': 'outro' };
@@ -103,9 +117,16 @@ window.reportPost = async (id) => {
 window.openAthlete = async (id) => {
   try {
     const d = await api(`/api/athletes/${id}`);
+    currentAthleteId = id;
+    currentFollows = null;
     $('athlete-view').hidden = false;
+    $('athlete-follows').hidden = true; $('athlete-follows').innerHTML = '';
+    $('athlete-detail').hidden = false; $('athlete-posts').hidden = false;
     $('athlete-detail').innerHTML = `
-      ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : ''}
+      <div class="profile-top">
+        ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
+        ${followCountsHTML(d.athlete.account_id, d.stats.trainings, d.followers_count, d.following_count, 'athlete-follows')}
+      </div>
       <h2>${esc(d.athlete.name)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
       <p>${esc(d.athlete.category)}</p>
       ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}
@@ -187,33 +208,70 @@ async function searchAthletes() {
 $('btn-search').onclick = searchAthletes;
 $('search-q').oninput = () => { clearTimeout(window._searchT); window._searchT = setTimeout(searchAthletes, 500); };
 
-// Listas de Seguindo e Seguidores no meu perfil
-async function renderMyFollows() {
-  const fgEl = $('my-following'), frEl = $('my-followers');
-  if (!fgEl || !frEl) return;
+// Seguindo e Seguidores estilo Instagram: números pequenos do lado da foto;
+// tocar no número abre a lista.
+let currentFollows = null;
+let currentAthleteId = null;
+function followCountsHTML(id, posts, followers, following, panelId) {
+  return `<div class="follow-counts">
+    <div class="fc"><b id="fc-posts-${id}">${posts}</b><span>treinos</span></div>
+    <button class="fc" onclick="showFollowsList(${id},'followers','${panelId}')"><b id="fc-followers-${id}">${followers}</b><span>seguidores</span></button>
+    <button class="fc" onclick="showFollowsList(${id},'following','${panelId}')"><b id="fc-following-${id}">${following}</b><span>seguindo</span></button>
+  </div>`;
+}
+async function showFollowsList(id, kind, panelId) {
+  const panel = $(panelId);
+  if (!panel) return;
+  const title = kind === 'followers' ? 'Seguidores' : 'Seguindo';
+  currentFollows = { id, kind, panelId };
+  if (panelId === 'follows-panel') { $('my-profile').hidden = true; $('btn-edit-profile').hidden = true; }
+  else { $('athlete-detail').hidden = true; $('athlete-posts').hidden = true; }
+  panel.hidden = false;
+  panel.innerHTML = `<button class="secondary" onclick="closeFollowsList()">← Voltar</button><h3>${title}</h3><p class="muted">Carregando…</p>`;
   try {
-    const [fg, fr] = await Promise.all([api('/api/me/following'), api('/api/me/followers')]);
-    const item = a => `
-      <div class="card post">
+    const d = await api(`/api/athletes/${id}/${kind}`);
+    const row = a => `
+      <div class="follows-row">
         <div class="post-head" onclick="openAthlete(${a.account_id})">
           ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
           <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
-          <span class="muted">${esc(a.category)} · ${esc(a.academy)}</span>
-          ${beltHTML(a.belt, a.belt_degree, true)}</div>
+          <span class="muted">${esc(a.category)} · ${esc(a.academy)}</span></div>
         </div>
-        ${a.following ? `<button class="secondary" onclick="unfollowAthlete(${a.account_id})">Deixar de seguir</button>` : `<button onclick="followAthlete(${a.account_id}, this)">Seguir de volta</button>`}
+        ${a.is_me ? '' : a.following ? `<button class="secondary" onclick="unfollowAthlete(${a.account_id})">Deixar de seguir</button>` : `<button onclick="followAthlete(${a.account_id}, this)">Seguir de volta</button>`}
       </div>`;
-    fgEl.innerHTML = `<h3>Seguindo (${fg.athletes.length})</h3>` + (fg.athletes.map(item).join('') || '<p class="muted">Você ainda não segue ninguém. Busque um amigo na aba Buscar.</p>');
-    frEl.innerHTML = `<h3>Seguidores (${fr.athletes.length})</h3>` + (fr.athletes.map(item).join('') || '<p class="muted">Ninguém te segue ainda.</p>');
-  } catch (e) { /* sem listas por enquanto */ }
+    panel.innerHTML = `<button class="secondary" onclick="closeFollowsList()">← Voltar</button><h3>${title} (${d.athletes.length})</h3>` +
+      (d.athletes.map(row).join('') || `<p class="muted">${kind === 'followers' ? 'Ninguém segue ainda.' : 'Ainda não segue ninguém. Busque um amigo na aba Buscar.'}</p>`);
+  } catch (e) { panel.innerHTML = `<button class="secondary" onclick="closeFollowsList()">← Voltar</button><p class="muted">${esc(e.message)}</p>`; }
+}
+function closeFollowsList() {
+  if (!currentFollows) return;
+  const panel = $(currentFollows.panelId);
+  if (panel) { panel.hidden = true; panel.innerHTML = ''; }
+  if (currentFollows.panelId === 'follows-panel') { $('my-profile').hidden = false; $('btn-edit-profile').hidden = false; }
+  else { $('athlete-detail').hidden = false; $('athlete-posts').hidden = false; }
+  currentFollows = null;
 }
 
 function showMain() {
   $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
   loadFeeds();
-  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
-  renderMyFollows();
+  currentFollows = null;
+  $('follows-panel').hidden = true; $('follows-panel').innerHTML = '';
+  $('my-profile').hidden = false; $('btn-edit-profile').hidden = false;
+  if (me?.profile) {
+    // Números do lado da foto, que nem o Instagram: treinos, seguidores, seguindo.
+    api('/api/athletes/' + me.account.id).then(d => {
+      $('my-profile').innerHTML = `<div class="card">
+        <div class="profile-top">
+          ${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
+          ${followCountsHTML(me.account.id, d.stats.trainings, d.followers_count, d.following_count, 'follows-panel')}
+        </div>
+        <h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`;
+    }).catch(() => {
+      $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`;
+    });
+  }
 }
 function showProfileForm() {
   $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
@@ -254,6 +312,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
+  closeFollowsList();
 });
 $('btn-logout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} token = ''; localStorage.removeItem('bjjcomm_token'); me = null; location.reload(); };
 
