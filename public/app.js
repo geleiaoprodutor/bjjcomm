@@ -138,6 +138,10 @@ async function loadFeeds() {
       </div>`).join('');
     if (me?.account.is_moderator) {
       $('tab-moderation').hidden = false;
+      try {
+        const s = await api('/api/moderation/stats');
+        $('mod-stats').innerHTML = `<div class="card"><h3>Números do BJJComm</h3><div class="stats"><div><b>${s.accounts}</b>Cadastros</div><div><b>${s.confirmed}</b>E-mails confirmados</div><div><b>${s.profiles}</b>Perfis completos</div><div><b>${s.trainings}</b>Treinos postados</div><div><b>${s.rolls_month}</b>Rolas no mês</div><div><b>${s.videos}</b>Vídeos de desafio</div><div><b>${s.reports}</b>Denúncias</div></div></div>`;
+      } catch (e) { /* sem números por enquanto */ }
       const q = await api('/api/moderation/queue');
       $('mod-queue').innerHTML = q.queue.map(item => `
         <div class="card"><p><b>${esc(item.name)}</b> — ${item.report_count} denúncia(s)</p>
