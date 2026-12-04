@@ -83,8 +83,9 @@ function postCard(p, hideFollow) {
       ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
     ${p.photo_data ? `<img class="post-photo" src="${p.photo_data}">` : ''}
-    <p>${esc(p.note || '')}</p>
-    <p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>
+    ${p.video_data ? `<video src="${p.video_data}" controls></video>` : ''}
+    <p>${p.kind === 'trophy' ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
+    ${p.kind === 'trophy' ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
     <p class="muted">${p.start_time ? 'Início: ' + new Date(p.start_time).toLocaleString('pt-BR') : ''} · ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
     ${me && !hideFollow && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
@@ -131,7 +132,7 @@ window.openAthlete = async (id) => {
       ${d.athlete.bio ? `<p class="bio">“${esc(d.athlete.bio)}”</p>` : ''}
       ${locationHTML(d.athlete) ? `<p class="muted">📍 ${locationHTML(d.athlete)}</p>` : ''}
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
-      <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div></div>
+      <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
     $('athlete-posts').innerHTML = d.posts.map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
     $('athlete-view').scrollIntoView();
@@ -148,9 +149,24 @@ async function loadFeeds() {
     $('feed-community').innerHTML = cm.posts.map(postCard).join('') || '<p class="muted">Ainda sem posts da sua academia.</p>';
     const m = await api('/api/challenge/monthly');
     $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
+    // Desafio mensal de horas (só depende de você completar) + avisos de troféu.
+    try {
+      const h = await api('/api/challenge/monthly-hours');
+      const fmt = mins => `${Math.floor(mins / 60)}h${mins % 60 ? ' ' + (mins % 60) + 'min' : ''}`;
+      $('monthly-hours').innerHTML = h.challenge
+        ? `<h3>${esc(h.challenge.title)}</h3><p>${fmt(h.minutes)} de ${fmt(h.challenge.target_minutes)} de treino em ${esc(h.challenge.month_name)}</p><div class="progress"><div style="width:${Math.round(h.progress * 100)}%"></div></div><p class="muted">${h.completed ? '🏆 Concluído! Você ganhou o troféu.' : esc(h.challenge.description || '')}</p>`
+        : '';
+    } catch { $('monthly-hours').innerHTML = ''; }
+    try {
+      const t = await api('/api/trophies/pending');
+      $('trophy-alerts').innerHTML = t.trophies.map(tr => tr.kind === 'weekly'
+        ? `<div class="card trophy-alert"><h3>🏆 Você ganhou o Troféu da Comunidade!</h3><p>Atleta, você ganhou o Troféu da Semana pela sua comunidade (${esc(tr.academy || '')}) com o vídeo da ${esc(tr.challenge_title || 'Semana da Raspagem')}! Quer postar no seu feed?</p><button onclick="postTrophy(${tr.id})">Sim, postar no meu feed</button><button class="secondary" onclick="dismissTrophy(${tr.id})">Não, obrigado</button></div>`
+        : `<div class="card trophy-alert"><h3>🏆 Desafio de ${esc(tr.month_name || '')} concluído com sucesso!</h3><p>Você completou ${esc(tr.monthly_title || 'o desafio mensal')}. Deseja postar no seu feed?</p><button onclick="postTrophy(${tr.id})">Sim, postar no meu feed</button><button class="secondary" onclick="dismissTrophy(${tr.id})">Não, obrigado</button></div>`).join('');
+    } catch { $('trophy-alerts').innerHTML = ''; }
     const ch = await api('/api/challenges');
     $('challenges-list').innerHTML = ch.challenges.map((c, i) => `
       <div class="card"><h3>${i === 0 ? '🏆 ' : ''}${esc(c.title)}</h3><p>${esc(c.description || '')}</p>
+      <p class="muted">🏆 No domingo à noite, o vídeo com mais Oss de cada academia ganha o Troféu da Comunidade! O ganhador recebe um aviso e pode postar o troféu no feed.</p>
       <label>Vídeo da raspagem <input type="file" accept="video/*" id="ch-video-${c.id}"></label>
       <button onclick="sendChallenge(${c.id})">Enviar vídeo do desafio</button>
       ${c.entries.map((e, j) => `<div class="card"><p>${j < 3 ? '<span class="trophy">🏆</span> ' : ''}<b>${esc(e.name)}</b> ${e.nickname ? `“${esc(e.nickname)}”` : ''} — ${e.oss_count} Oss</p>
@@ -185,6 +201,8 @@ window.sendChallenge = async (cid) => {
 };
 window.ossEntry = async (id, btn) => { try { const d = await api(`/api/challenge-entries/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
 window.modAction = async (id, action) => { try { await api(`/api/moderation/posts/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
+window.postTrophy = async (id) => { try { await api(`/api/trophies/${id}/post`, { method: 'POST' }); alert('Troféu postado no seu feed! 🏆'); loadFeeds(); } catch (e) { alert(e.message); } };
+window.dismissTrophy = async (id) => { try { await api(`/api/trophies/${id}/dismiss`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
 
 async function searchAthletes() {
   const q = $('search-q').value.trim();
