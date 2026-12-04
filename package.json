@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2","pg":"^8.12.0"},"description":"BJJComm — comunidade de Jiu-Jitsu (Strava do Jiu-Jitsu). Versão beta standalone, pronta para Railway + Postgres.","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"bjjcomm-standalone","scripts":{"dev":"node server.js","start":"node server.js"},"version":"1.0.0"}
