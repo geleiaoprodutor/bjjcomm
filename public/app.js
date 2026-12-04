@@ -397,7 +397,42 @@ $('pf-birthdate').onchange = () => { $('pf-category').textContent = 'Categoria I
 $('pf-belt').onchange = updateBeltPreview; $('pf-degree').oninput = updateBeltPreview;
 $('pf-academy-search').oninput = e => renderAcademies(e.target.value);
 $('pf-academy').onchange = () => { $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...'; };
-$('pf-photo').onchange = async e => { const f = e.target.files[0]; if (!f) return; const d = await fileToDataUrl(f); $('pf-photo-preview').src = d; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = d; };
+// Foto de perfil com moldura de círculo: arrasta para encaixar e aumenta/diminui.
+let cropImg = null, cropBase = 1, cropScale = 1, cropX = 0, cropY = 0, cropDrag = null;
+const CROP_SIZE = 260;
+function cropApply() {
+  const img = $('pf-crop-img'); if (!cropImg) return;
+  const w = cropImg.width * cropScale, h = cropImg.height * cropScale;
+  cropX = Math.min(0, Math.max(CROP_SIZE - w, cropX));
+  cropY = Math.min(0, Math.max(CROP_SIZE - h, cropY));
+  img.style.width = w + 'px'; img.style.height = h + 'px';
+  img.style.left = cropX + 'px'; img.style.top = cropY + 'px';
+}
+function cropOpen(dataUrl) {
+  const img = new Image();
+  img.onload = () => {
+    cropImg = img; cropBase = Math.max(CROP_SIZE / img.width, CROP_SIZE / img.height);
+    cropScale = cropBase; $('pf-crop-zoom').value = '1';
+    cropX = (CROP_SIZE - img.width * cropScale) / 2; cropY = (CROP_SIZE - img.height * cropScale) / 2;
+    $('pf-crop-img').src = dataUrl; $('pf-cropper').hidden = false; $('pf-photo-preview').hidden = true;
+    cropApply();
+  };
+  img.src = dataUrl;
+}
+$('pf-crop-wrap').addEventListener('pointerdown', e => { cropDrag = { x: e.clientX - cropX, y: e.clientY - cropY }; $('pf-crop-wrap').setPointerCapture(e.pointerId); });
+$('pf-crop-wrap').addEventListener('pointermove', e => { if (!cropDrag) return; cropX = e.clientX - cropDrag.x; cropY = e.clientY - cropDrag.y; cropApply(); });
+$('pf-crop-wrap').addEventListener('pointerup', () => { cropDrag = null; });
+$('pf-crop-zoom').oninput = e => { cropScale = cropBase * parseFloat(e.target.value); cropApply(); };
+$('btn-crop-ok').onclick = () => {
+  if (!cropImg) return;
+  const k = 512 / CROP_SIZE, cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  cv.getContext('2d').drawImage(cropImg, cropX * k, cropY * k, cropImg.width * cropScale * k, cropImg.height * cropScale * k);
+  const d = cv.toDataURL('image/jpeg', 0.9);
+  $('pf-photo-preview').src = d; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = d;
+  $('pf-cropper').hidden = true;
+};
+$('btn-crop-cancel').onclick = () => { $('pf-cropper').hidden = true; $('pf-photo').value = ''; if ($('pf-photo-preview').dataset.data) $('pf-photo-preview').hidden = false; };
+$('pf-photo').onchange = async e => { const f = e.target.files[0]; if (!f) return; cropOpen(await fileToDataUrl(f)); };
 $('btn-save-profile').onclick = async () => {
   try {
     const d = await api('/api/profile', { method: 'POST', body: JSON.stringify({
