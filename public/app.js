@@ -356,9 +356,7 @@ function hideFollowsScreen() {
   currentFollows = null;
 }
 function showProfileTab() {
-  // Atualiza o número em TODOS os lugares onde esse post aparece (For You,
-    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
-    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === 'profile'));
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === 'profile'));
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== 'profile'; });
   $('athlete-view').hidden = true;
 }
@@ -429,12 +427,8 @@ function showProfileForm() {
 window.showProfileForm = showProfileForm;
 $('btn-edit-profile').onclick = showProfileForm;
 
-// Atualiza o número em TODOS os lugares onde esse post aparece (For You,
-    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
-    document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  // Atualiza o número em TODOS os lugares onde esse post aparece (For You,
-    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
-    document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
   hideFollowsScreen();
