@@ -14,7 +14,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && process.env.DATABASE_URL.includes('railway') ? { rejectUnauthorized: false } : undefined });
-const SESSION_SECRET = process.env.SESSION_SECRET || 'bjjcomm-dev-secret-troque-em-producao';
+const SESSION_SECRET = process.env.SESSION_SECRET || 'bjjcomm-dev-secret-troque-em-producao'; process.on('unhandledRejection', (err) => { console.error('Erro não tratado:', err); }); /* Um erro numa rota não pode derrubar o app inteiro: registra o erro e o processo continua no ar (antes, um erro de SQL numa rota fazia o Node cair e entrar em loop de reinício, deixando o app fora do ar para todos). */
 
 // ---------- utilidades ----------
 const ACADEMIES = [
@@ -463,9 +463,9 @@ app.get('/api/feed/community', auth, async (req, res) => {
      FROM challenge_entries e
      JOIN challenges c ON c.id = e.challenge_id AND c.is_active = TRUE
      JOIN profiles pr ON pr.account_id = e.account_id
-     WHERE e.status = 'active' AND (pr.academy = $2 OR (pr.academy = 'Outra academia...' AND pr.academy_custom = $4))
+     WHERE e.status = 'active' AND (pr.academy = $2 OR (pr.academy = 'Outra academia...' AND pr.academy_custom = $3))
      ORDER BY e.created_at DESC`,
-    [req.user.id, ac.academy, 'Outra academia...', ac.academy_custom]);
+    [req.user.id, ac.academy, ac.academy_custom]);
   const entries = en.rows.map(row => ({
     id: row.id, account_id: row.account_id, video_data: row.video_data, title: row.title,
     challenge_title: row.challenge_title, created_at: row.created_at,
