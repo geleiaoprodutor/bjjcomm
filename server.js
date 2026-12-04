@@ -105,14 +105,14 @@ async function statsFor(accountId) {
 }
 async function postsWithMeta(accountId, whereSql, params) {
   const r = await pool.query(
-    `SELECT p.*, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data,
+    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data,
             (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id = p.id) AS oss_count,
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me
      FROM posts p JOIN profiles pr ON pr.account_id = p.account_id
      WHERE p.status = 'active' ${whereSql}
      ORDER BY p.created_at DESC LIMIT 100`, params);
   return r.rows.map(row => ({
-    id: row.id, account_id: row.account_id, photo_data: row.photo_data, note: row.note,
+    id: row.id, account_id: row.account_id, photo_data: row.post_photo_data, note: row.note,
     rolls: row.rolls, minutes_per_roll: row.minutes_per_roll,
     total_roll_minutes: row.rolls * row.minutes_per_roll,
     duration_minutes: row.duration_minutes, start_time: row.start_time, gi: row.gi,
@@ -202,7 +202,9 @@ app.get('/api/test-inbox', async (req, res) => {
 // ---------- perfil ----------
 app.get('/api/me', auth, async (req, res) => {
   const p = await pool.query('SELECT * FROM profiles WHERE account_id=$1', [req.user.id]);
-  res.json({ account: { id: req.user.id, email: req.user.email, is_moderator: req.user.is_moderator }, profile: p.rows[0] ? publicProfileRow(p.rows[0]) : null, has_profile: !!p.rows.length });
+  // A data de nascimento e a academia personalizada só vão para o próprio dono do perfil (nunca para outros atletas).
+  const prof = p.rows[0] ? { ...publicProfileRow(p.rows[0]), birthdate: p.rows[0].birthdate, academy_custom: p.rows[0].academy_custom } : null;
+  res.json({ account: { id: req.user.id, email: req.user.email, is_moderator: req.user.is_moderator }, profile: prof, has_profile: !!p.rows.length });
 });
 
 app.post('/api/profile', auth, async (req, res) => {
