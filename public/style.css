@@ -29,3 +29,15 @@ nav button.active{background:#d92323}
 .stats b{font-size:22px;display:block}
 video{width:100%;border-radius:12px}
 .trophy{font-size:18px}
+/* Faixa desenhada: corpo na cor da faixa + tarja no fim (preta, ou vermelha na faixa preta) com as listras do grau */
+.belt{display:flex;align-items:center;gap:8px;margin:8px 0}
+.belt-bar{flex:1;height:26px;border-radius:6px;position:relative;overflow:hidden;border:1px solid rgba(0,0,0,.5);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 3px 0 rgba(255,255,255,.12)}
+.belt-bar .tarja{position:absolute;right:0;top:0;bottom:0;width:64px;background:#000;display:flex;align-items:center;justify-content:center;gap:4px;border-left:2px solid rgba(0,0,0,.45)}
+.belt-bar .tarja.red{background:#c8102e}
+.belt-bar .tarja i{width:4px;height:16px;background:#fff;border-radius:1px;display:block}
+.belt-label{font-weight:700;font-size:14px;white-space:nowrap}
+.belt-sm{margin:4px 0 0}
+.belt-sm .belt-bar{height:15px;max-width:120px}
+.belt-sm .tarja{width:34px;gap:2px}
+.belt-sm .tarja i{height:9px;width:3px}
+.belt-sm .belt-label{font-size:12px;font-weight:600}
