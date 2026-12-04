@@ -112,9 +112,56 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Comentários nas postagens
+CREATE TABLE IF NOT EXISTS comments (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Academias (lista no banco, para aprovar academias novas) e solicitações
+CREATE TABLE IF NOT EXISTS academies (name TEXT PRIMARY KEY);
+
+CREATE TABLE IF NOT EXISTS academy_requests (
+  id SERIAL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  location TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_posts_account ON posts(account_id);
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reports_post ON reports(post_id);
+
+-- Troféus (semanal da comunidade + mensal) e desafios mensais
+CREATE TABLE IF NOT EXISTS trophies (
+  id SERIAL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  challenge_id INTEGER REFERENCES challenges(id) ON DELETE SET NULL,
+  entry_id INTEGER REFERENCES challenge_entries(id) ON DELETE SET NULL,
+  academy TEXT,
+  year INTEGER, month INTEGER,
+  awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  posted BOOLEAN,
+  post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS monthly_challenges (
+  id SERIAL PRIMARY KEY,
+  year INTEGER NOT NULL, month INTEGER NOT NULL,
+  title TEXT NOT NULL, target_minutes INTEGER NOT NULL,
+  description TEXT,
+  UNIQUE (year, month)
+);
+
+INSERT INTO monthly_challenges (year, month, title, target_minutes, description)
+SELECT 2026, 12, 'Desafio 12h de Treinos', 720, 'Complete 12 horas de treino em dezembro. A barrinha vai enchendo com os treinos que você posta.'
+WHERE NOT EXISTS (SELECT 1 FROM monthly_challenges WHERE year = 2026 AND month = 12);
 
 -- Desafio da semana inicial (beta)
 INSERT INTO challenges (title, description, is_active)
