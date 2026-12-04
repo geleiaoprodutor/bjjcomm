@@ -89,8 +89,13 @@ function postCard(p, hideFollow) {
     <p class="muted">${p.start_time ? 'Início: ' + new Date(p.start_time).toLocaleString('pt-BR') : ''} · ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
     ${me && !hideFollow && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
+    ${me && p.account_id === me.account.id ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
   </article>`;
 }
+window.deletePost = async (id) => {
+  if (!confirm('Excluir este post? Ele some do feed e da contagem do desafio.')) return;
+  try { await api(`/api/posts/${id}`, { method: 'DELETE' }); loadFeeds(); if (!$('athlete-view').hidden && currentAthleteId) openAthlete(currentAthleteId); } catch (e) { alert(e.message); }
+};
 window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
 window.followAthlete = async (id, btn) => { try { await api(`/api/follow/${id}`, { method: 'POST' }); if (btn) btn.textContent = 'Seguindo ✓'; afterFollowChange(); } catch (e) { alert(e.message); } };
 window.unfollowAthlete = async (id) => { try { await api(`/api/follow/${id}`, { method: 'DELETE' }); afterFollowChange(); } catch (e) { alert(e.message); } };
