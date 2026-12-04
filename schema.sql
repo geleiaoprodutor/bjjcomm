@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS profiles (
   academy TEXT NOT NULL,
   academy_custom TEXT,
   professor TEXT NOT NULL,
+  bio TEXT,
+  country TEXT,
+  state TEXT,
+  city TEXT,
   photo_data TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
