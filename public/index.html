@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0f">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
 <div id="app">
@@ -168,8 +168,7 @@
 
     <section id="tab-profile" hidden>
       <div id="my-profile"></div>
-      <div id="my-following"></div>
-      <div id="my-followers"></div>
+      <div id="follows-panel" hidden></div>
       <button id="btn-edit-profile" class="secondary">Editar meu perfil</button>
     </section>
 
@@ -177,9 +176,10 @@
       <button id="btn-back-feed" class="secondary">← Voltar</button>
       <div id="athlete-detail"></div>
       <div id="athlete-posts"></div>
+      <div id="athlete-follows" hidden></div>
     </section>
   </main>
 </div>
-<script src="/app.js?v=12"></script>
+<script src="/app.js?v=13"></script>
 </body>
 </html>
