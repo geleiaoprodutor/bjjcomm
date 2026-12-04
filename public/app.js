@@ -65,9 +65,10 @@ function renderAcademies(filter = '') {
     ? list.map(a => `<option>${esc(a)}</option>`).join('')
     : `<option disabled>Nenhuma academia encontrada — apague a busca</option>`;
   $('pf-academy-custom').hidden = sel.value !== 'Outra academia...';
+  $('pf-academy-location').hidden = sel.value !== 'Outra academia...';
 }
 async function loadAcademies() {
-  try { const d = await api('/api/academies'); academies = d.academies; } catch { academies = []; }
+  try { const d = await api('/api/academies'); academies = d.academies.sort((a, b) => a.localeCompare(b, 'pt-BR')); } catch { academies = []; }
   renderAcademies($('pf-academy-search')?.value || '');
 }
 
@@ -86,8 +87,11 @@ function postCard(p, hideFollow) {
     ${p.video_data ? `<video src="${p.video_data}" controls></video>` : ''}
     <p>${p.kind === 'trophy' ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
     ${p.kind === 'trophy' ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
-    <p class="muted">${p.start_time ? 'Início: ' + new Date(p.start_time).toLocaleString('pt-BR') : ''} · ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
+    <p class="muted">${p.start_time ? 'Início do treino: ' + new Date(p.start_time).toLocaleString('pt-BR') + ' · ' : ''}Postado em ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
+    ${p.oss_count ? `<button class="link" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
+    <button class="secondary" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
+    <div class="comments" id="comments-${p.id}" hidden></div>
     ${me && !hideFollow && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
     ${me && p.account_id === me.account.id ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
   </article>`;
@@ -96,6 +100,65 @@ window.deletePost = async (id) => {
   if (!confirm('Excluir este post? Ele some do feed e da contagem do desafio.')) return;
   try { await api(`/api/posts/${id}`, { method: 'DELETE' }); loadFeeds(); if (!$('athlete-view').hidden && currentAthleteId) openAthlete(currentAthleteId); } catch (e) { alert(e.message); }
 };
+// Vídeo do desafio da semana aparecendo na Comunidade: mesmo vídeo, mesmo Oss
+// do Desafios — o Oss dado aqui conta para o Troféu da Comunidade.
+function entryCard(e) {
+  const a = e.athlete;
+  return `<article class="card post">
+    <div class="post-head" onclick="openAthlete(${e.account_id})">
+      ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
+      <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+      <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
+      ${beltHTML(a.belt, a.belt_degree, true)}</div>
+    </div>
+    <p class="muted">🎥 Vídeo do desafio: ${esc(e.challenge_title || '')}</p>
+    ${e.video_data ? `<video src="${e.video_data}" controls></video>` : ''}
+    <p class="muted">Postado em ${new Date(e.created_at).toLocaleString('pt-BR')}</p>
+    <button onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button>
+    ${e.oss_count ? `<button class="link" onclick="showOss('entry', ${e.id})">Ver quem deu Oss</button>` : ''}
+  </article>`;
+}
+// Quem deu Oss (abre a janelinha com os nomes).
+window.showOss = async (kind, id) => {
+  const path = kind === 'entry' ? `/api/challenge-entries/${id}/oss` : `/api/posts/${id}/oss`;
+  try {
+    const d = await api(path);
+    $('oss-list').innerHTML = d.people.map(p => `<div class="follows-row"><div class="post-head">${p.photo_data ? `<img class="avatar" src="${p.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(p.name)}</b> ${p.nickname ? `“${esc(p.nickname)}”` : ''}</div></div></div>`).join('') || '<p class="muted">Ninguém ainda.</p>';
+    $('oss-modal').hidden = false;
+  } catch (e) { alert(e.message); }
+};
+$('btn-close-oss').onclick = () => { $('oss-modal').hidden = true; };
+// Comentários: só quem segue o atleta pode comentar.
+const commentBtns = {};
+window.toggleComments = async (id, btn) => {
+  const box = $('comments-' + id);
+  commentBtns[id] = btn;
+  if (box.hidden) { box.hidden = false; await loadComments(id); }
+  else box.hidden = true;
+};
+async function loadComments(id) {
+  const box = $('comments-' + id);
+  try {
+    const d = await api(`/api/posts/${id}/comments`);
+    box.innerHTML = d.comments.map(c => `<div class="comment">${c.photo_data ? `<img class="avatar" src="${c.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(c.name)}</b> ${c.nickname ? `“${esc(c.nickname)}”` : ''} <span class="muted">${new Date(c.created_at).toLocaleString('pt-BR')}</span><p>${esc(c.text)}</p></div>${c.can_delete ? `<button onclick="deleteComment(${c.id}, ${id})">Excluir</button>` : ''}</div>`).join('')
+      + (d.can_comment
+        ? `<div class="row"><input id="comment-input-${id}" placeholder="Escreva um comentário..." maxlength="500"><button onclick="sendComment(${id})">Comentar</button></div>`
+        : `<p class="muted">Só quem segue o atleta pode comentar.</p>`);
+    if (commentBtns[id]) commentBtns[id].textContent = `💬 Comentários (${d.comments.length})`;
+  } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+window.sendComment = async (id) => {
+  const input = $('comment-input-' + id);
+  const text = input.value.trim();
+  if (!text) return;
+  try { await api(`/api/posts/${id}/comments`, { method: 'POST', body: JSON.stringify({ text }) }); loadComments(id); }
+  catch (e) { alert(e.message); }
+};
+window.deleteComment = async (cid, pid) => {
+  if (!confirm('Excluir este comentário?')) return;
+  try { await api(`/api/comments/${cid}`, { method: 'DELETE' }); loadComments(pid); } catch (e) { alert(e.message); }
+};
+window.modAcademy = async (id, action) => { try { await api(`/api/moderation/academy-requests/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
 window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
 window.followAthlete = async (id, btn) => { try { await api(`/api/follow/${id}`, { method: 'POST' }); if (btn) btn.textContent = 'Seguindo ✓'; afterFollowChange(); } catch (e) { alert(e.message); } };
 window.unfollowAthlete = async (id) => { try { await api(`/api/follow/${id}`, { method: 'DELETE' }); afterFollowChange(); } catch (e) { alert(e.message); } };
@@ -156,7 +219,10 @@ async function loadFeeds() {
     const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = fy.posts.map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
     const cm = await api('/api/feed/community');
     $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
-    $('feed-community').innerHTML = cm.posts.map(postCard).join('') || '<p class="muted">Ainda sem posts da sua academia.</p>';
+    $('community-count').textContent = cm.member_count ? `${cm.member_count} ${cm.member_count === 1 ? 'pessoa' : 'pessoas'} nessa comunidade` : '';
+    const entriesHtml = (cm.entries || []).map(entryCard).join('');
+    const postsHtml = cm.posts.map(postCard).join('');
+    $('feed-community').innerHTML = (entriesHtml + postsHtml) || '<p class="muted">Ainda sem posts da sua academia.</p>';
     const m = await api('/api/challenge/monthly');
     $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
     // Desafio mensal de horas (só depende de você completar) + avisos de troféu.
@@ -193,6 +259,13 @@ async function loadFeeds() {
         const s = await api('/api/moderation/stats');
         $('mod-stats').innerHTML = `<div class="card"><h3>Números do BJJComm</h3><div class="stats"><div><b>${s.accounts}</b>Cadastros</div><div><b>${s.confirmed}</b>E-mails confirmados</div><div><b>${s.profiles}</b>Perfis completos</div><div><b>${s.trainings}</b>Treinos postados</div><div><b>${s.rolls_month}</b>Rolas no mês</div><div><b>${s.videos}</b>Vídeos de desafio</div><div><b>${s.reports}</b>Denúncias</div></div></div>`;
       } catch (e) { /* sem números por enquanto */ }
+      // Academias novas pedidas pelos atletas: o moderador aprova ou rejeita aqui.
+      try {
+        const ar = await api('/api/moderation/academy-requests');
+        $('mod-academies').innerHTML = ar.requests.length
+          ? `<div class="card"><h3>Academias novas para aprovar</h3>${ar.requests.map(x => `<div class="follows-row"><div class="post-head"><div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.location || 'sem localização')} · pedido por ${esc(x.requester_name || '?')}</span></div></div><button onclick="modAcademy(${x.id}, 'approve')">Aprovar</button><button class="secondary" onclick="modAcademy(${x.id}, 'reject')">Rejeitar</button></div>`).join('')}</div>`
+          : '';
+      } catch { $('mod-academies').innerHTML = ''; }
       const q = await api('/api/moderation/queue');
       $('mod-queue').innerHTML = q.queue.map(item => `
         <div class="card"><p><b>${esc(item.name)}</b> — ${item.report_count} denúncia(s)</p>
@@ -330,6 +403,7 @@ function showProfileForm() {
       renderAcademies('');
       $('pf-academy').value = 'Outra academia...';
       $('pf-academy-custom').hidden = false; $('pf-academy-custom').value = pr.academy_custom;
+      $('pf-academy-location').hidden = false;
     } else if (pr.academy) {
       $('pf-academy-search').value = pr.academy;
       renderAcademies(pr.academy);
@@ -396,7 +470,7 @@ $('btn-inbox').onclick = async () => {
 $('pf-birthdate').onchange = () => { $('pf-category').textContent = 'Categoria IBJJF: ' + categoryFromBirthdate($('pf-birthdate').value); };
 $('pf-belt').onchange = updateBeltPreview; $('pf-degree').oninput = updateBeltPreview;
 $('pf-academy-search').oninput = e => renderAcademies(e.target.value);
-$('pf-academy').onchange = () => { $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...'; };
+$('pf-academy').onchange = () => { $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...'; $('pf-academy-location').hidden = $('pf-academy').value !== 'Outra academia...'; };
 // Foto de perfil com moldura de círculo: arrasta para encaixar e aumenta/diminui.
 let cropImg = null, cropBase = 1, cropScale = 1, cropX = 0, cropY = 0, cropDrag = null;
 const CROP_SIZE = 260;
@@ -438,7 +512,7 @@ $('btn-save-profile').onclick = async () => {
     const d = await api('/api/profile', { method: 'POST', body: JSON.stringify({
       name: $('pf-name').value, nickname: $('pf-nickname').value, birthdate: $('pf-birthdate').value,
       belt: $('pf-belt').value, belt_degree: $('pf-degree').value, academy: $('pf-academy').value,
-      academy_custom: $('pf-academy-custom').value, professor: $('pf-professor').value,
+      academy_custom: $('pf-academy-custom').value, academy_location: $('pf-academy-location').value, professor: $('pf-professor').value,
       bio: $('pf-bio').value, country: $('pf-country').value, state: $('pf-state').value, city: $('pf-city').value,
       photo_data: $('pf-photo-preview').dataset.data || null }) });
     $('profile-msg').textContent = 'Perfil salvo!'; $('profile-msg').className = 'msg ok';
