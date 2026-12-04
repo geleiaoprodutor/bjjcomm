@@ -629,7 +629,7 @@ app.post('/api/trophies/:id/dismiss', auth, async (req, res) => {
 app.post('/api/posts/:id/report', auth, async (req, res) => {
   const { reason, details } = req.body;
   if (!REPORT_REASONS.includes(reason)) return res.status(400).json({ error: 'Motivo inválido.', reasons: REPORT_REASONS });
-  const p = await pool.query('SELECT id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
+  const p = await pool.query('SELECT account_id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
   if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
   if (String(p.rows[0].account_id) === String(req.user.id)) return res.status(400).json({ error: 'Você não pode denunciar a sua própria publicação.' });
   await pool.query('INSERT INTO reports (post_id, reporter_id, reason, details) VALUES ($1,$2,$3,$4)', [req.params.id, req.user.id, reason, details || null]);
