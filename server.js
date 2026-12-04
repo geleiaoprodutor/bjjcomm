@@ -147,13 +147,23 @@ app.post('/api/auth/register', async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password || password.length < 6) return res.status(400).json({ error: 'Informe e-mail e uma senha com pelo menos 6 caracteres.' });
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const em = String(email).toLowerCase().trim();
     await pool.query('INSERT INTO accounts (email, password_hash) VALUES ($1,$2) ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash',
-      [String(email).toLowerCase().trim(), hashPassword(password)]);
-    await pool.query("DELETE FROM email_codes WHERE email=$1", [String(email).toLowerCase().trim()]);
-    await pool.query("INSERT INTO email_codes (email, code, expires_at) VALUES ($1,$2, NOW() + INTERVAL '15 minutes')",
-      [String(email).toLowerCase().trim(), code]);
-    const sent = await sendEmailCode(String(email).toLowerCase().trim(), code);
+      [em, hashPassword(password)]);
+    // Reaproveita um código ainda válido: se a pessoa tocar em "Criar conta" de
+    // novo, o mesmo código é reenviado — o código do primeiro e-mail continua
+    // valendo, em vez de ser apagado e trocado por outro.
+    const existing = await pool.query("SELECT code FROM email_codes WHERE email=$1 AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1", [em]);
+    let code;
+    if (existing.rows.length) {
+      code = existing.rows[0].code;
+    } else {
+      code = String(Math.floor(100000 + Math.random() * 900000));
+      await pool.query("DELETE FROM email_codes WHERE email=$1", [em]);
+      await pool.query("INSERT INTO email_codes (email, code, expires_at) VALUES ($1,$2, NOW() + INTERVAL '15 minutes')",
+        [em, code]);
+    }
+    const sent = await sendEmailCode(em, code);
     // Beta: sem provedor de e-mail, o código aparece na tela / caixa de teste.
     res.json({ ok: true, email_sent: sent.delivered, test_code: sent.test_inbox ? code : undefined,
       message: sent.delivered ? 'Código enviado para seu e-mail.' : 'Sem provedor de e-mail configurado (beta): o código aparece na tela e na caixa de entrada de teste dentro do app.' });
