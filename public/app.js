@@ -34,7 +34,17 @@ function beltHTML(belt, degree, small) {
   return `<div class="belt${small ? ' belt-sm' : ''}"><div class="belt-bar" style="background:${color}"><span class="tarja${isBlack ? ' red' : ''}">${stripes}</span></div><span class="belt-label">${esc(label)}</span></div>`;
 }
 function updateBeltPreview() { const el = $('pf-belt-preview'); if (el) el.innerHTML = beltHTML($('pf-belt').value, parseInt($('pf-degree').value || '0', 10)); }
-function locationText(p) { return [p.city, p.state, p.country].filter(Boolean).join(', '); }
+const COUNTRIES = [['Afeganistão','🇦🇫'],['África do Sul','🇿🇦'],['Albânia','🇦🇱'],['Alemanha','🇩🇪'],['Andorra','🇦🇩'],['Angola','🇦🇴'],['Antígua e Barbuda','🇦🇬'],['Arábia Saudita','🇸🇦'],['Argélia','🇩🇿'],['Argentina','🇦🇷'],['Armênia','🇦🇲'],['Austrália','🇦🇺'],['Áustria','🇦🇹'],['Azerbaijão','🇦🇿'],['Bahamas','🇧🇸'],['Bahrein','🇧🇭'],['Bangladesh','🇧🇩'],['Barbados','🇧🇧'],['Bélgica','🇧🇪'],['Belize','🇧🇿'],['Benin','🇧🇯'],['Bielorrússia','🇧🇾'],['Bolívia','🇧🇴'],['Bósnia e Herzegovina','🇧🇦'],['Botsuana','🇧🇼'],['Brasil','🇧🇷'],['Brunei','🇧🇳'],['Bulgária','🇧🇬'],['Burkina Faso','🇧🇫'],['Burundi','🇧🇮'],['Butão','🇧🇹'],['Cabo Verde','🇨🇻'],['Camarões','🇨🇲'],['Camboja','🇰🇭'],['Canadá','🇨🇦'],['Catar','🇶🇦'],['Cazaquistão','🇰🇿'],['Chade','🇹🇩'],['Chile','🇨🇱'],['China','🇨🇳'],['Chipre','🇨🇾'],['Colômbia','🇨🇴'],['Comores','🇰🇲'],['Congo','🇨🇬'],['Coreia do Norte','🇰🇵'],['Coreia do Sul','🇰🇷'],['Costa do Marfim','🇨🇮'],['Costa Rica','🇨🇷'],['Croácia','🇭🇷'],['Cuba','🇨🇺'],['Dinamarca','🇩🇰'],['Djibuti','🇩🇯'],['Dominica','🇩🇲'],['Egito','🇪🇬'],['El Salvador','🇸🇻'],['Emirados Árabes Unidos','🇦🇪'],['Equador','🇪🇨'],['Eritreia','🇪🇷'],['Eslováquia','🇸🇰'],['Eslovênia','🇸🇮'],['Espanha','🇪🇸'],['Estados Unidos','🇺🇸'],['Estônia','🇪🇪'],['Etiópia','🇪🇹'],['Fiji','🇫🇯'],['Filipinas','🇵🇭'],['Finlândia','🇫🇮'],['França','🇫🇷'],['Gabão','🇬🇦'],['Gâmbia','🇬🇲'],['Gana','🇬🇭'],['Geórgia','🇬🇪'],['Granada','🇬🇩'],['Grécia','🇬🇷'],['Guatemala','🇬🇹'],['Guiné','🇬🇳'],['Guiné-Bissau','🇬🇼'],['Guiné Equatorial','🇬🇶'],['Guiana','🇬🇾'],['Haiti','🇭🇹'],['Holanda','🇳🇱'],['Honduras','🇭🇳'],['Hungria','🇭🇺'],['Iêmen','🇾🇪'],['Ilhas Marshall','🇲🇭'],['Ilhas Salomão','🇸🇧'],['Índia','🇮🇳'],['Indonésia','🇮🇩'],['Irã','🇮🇷'],['Iraque','🇮🇶'],['Irlanda','🇮🇪'],['Islândia','🇮🇸'],['Israel','🇮🇱'],['Itália','🇮🇹'],['Jamaica','🇯🇲'],['Japão','🇯🇵'],['Jordânia','🇯🇴'],['Kiribati','🇰🇮'],['Kuwait','🇰🇼'],['Laos','🇱🇦'],['Lesoto','🇱🇸'],['Letônia','🇱🇻'],['Líbano','🇱🇧'],['Libéria','🇱🇷'],['Líbia','🇱🇾'],['Liechtenstein','🇱🇮'],['Lituânia','🇱🇹'],['Luxemburgo','🇱🇺'],['Macedônia do Norte','🇲🇰'],['Madagascar','🇲🇬'],['Malásia','🇲🇾'],['Malauí','🇲🇼'],['Maldivas','🇲🇻'],['Mali','🇲🇱'],['Malta','🇲🇹'],['Marrocos','🇲🇦'],['Maurício','🇲🇺'],['Mauritânia','🇲🇷'],['México','🇲🇽'],['Mianmar','🇲🇲'],['Micronésia','🇫🇲'],['Moçambique','🇲🇿'],['Moldávia','🇲🇩'],['Mônaco','🇲🇨'],['Mongólia','🇲🇳'],['Montenegro','🇲🇪'],['Namíbia','🇳🇦'],['Nauru','🇳🇷'],['Nepal','🇳🇵'],['Nicarágua','🇳🇮'],['Níger','🇳🇪'],['Nigéria','🇳🇬'],['Noruega','🇳🇴'],['Nova Zelândia','🇳🇿'],['Omã','🇴🇲'],['Palau','🇵🇼'],['Palestina','🇵🇸'],['Panamá','🇵🇦'],['Papua-Nova Guiné','🇵🇬'],['Paquistão','🇵🇰'],['Paraguai','🇵🇾'],['Peru','🇵🇪'],['Polônia','🇵🇱'],['Portugal','🇵🇹'],['Quênia','🇰🇪'],['Quirguistão','🇰🇬'],['Reino Unido','🇬🇧'],['República Centro-Africana','🇨🇫'],['República Democrática do Congo','🇨🇩'],['República Dominicana','🇩🇴'],['Romênia','🇷🇴'],['Ruanda','🇷🇼'],['Rússia','🇷🇺'],['Samoa','🇼🇸'],['San Marino','🇸🇲'],['Santa Lúcia','🇱🇨'],['São Cristóvão e Nevis','🇰🇳'],['São Tomé e Príncipe','🇸🇹'],['São Vicente e Granadinas','🇻🇨'],['Senegal','🇸🇳'],['Serra Leoa','🇸🇱'],['Sérvia','🇷🇸'],['Seychelles','🇸🇨'],['Singapura','🇸🇬'],['Síria','🇸🇾'],['Somália','🇸🇴'],['Sri Lanka','🇱🇰'],['Suazilândia','🇸🇿'],['Sudão','🇸🇩'],['Sudão do Sul','🇸🇸'],['Suécia','🇸🇪'],['Suíça','🇨🇭'],['Suriname','🇸🇷'],['Tailândia','🇹🇭'],['Taiwan','🇹🇼'],['Tajiquistão','🇹🇯'],['Tanzânia','🇹🇿'],['Timor-Leste','🇹🇱'],['Togo','🇹🇬'],['Tonga','🇹🇴'],['Trinidad e Tobago','🇹🇹'],['Tunísia','🇹🇳'],['Turcomenistão','🇹🇲'],['Turquia','🇹🇷'],['Tuvalu','🇹🇻'],['Ucrânia','🇺🇦'],['Uganda','🇺🇬'],['Uruguai','🇺🇾'],['Uzbequistão','🇺🇿'],['Vanuatu','🇻🇺'],['Vaticano','🇻🇦'],['Venezuela','🇻🇪'],['Vietnã','🇻🇳'],['Zâmbia','🇿🇲'],['Zimbábue','🇿🇼']];
+function flagFor(country) { const c = COUNTRIES.find(x => x[0] === country); return c ? c[1] : ''; }
+function populateCountries() {
+  const sel = $('pf-country');
+  sel.innerHTML = '<option value="">Selecione o país…</option>' + COUNTRIES.map(([n, f]) => `<option value="${esc(n)}">${f} ${esc(n)}</option>`).join('');
+}
+function locationText(p) {
+  const parts = [p.city, p.state].filter(Boolean);
+  if (p.country) parts.push((flagFor(p.country) ? flagFor(p.country) + ' ' : '') + p.country);
+  return parts.join(', ');
+}
 
 function renderAcademies(filter = '') {
   const list = [...academies, 'Outra academia...'].filter(a => norm(a).includes(norm(filter)));
@@ -135,6 +145,27 @@ window.sendChallenge = async (cid) => {
 window.ossEntry = async (id, btn) => { try { const d = await api(`/api/challenge-entries/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
 window.modAction = async (id, action) => { try { await api(`/api/moderation/posts/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
 
+async function searchAthletes() {
+  const q = $('search-q').value.trim();
+  if (q.length < 2) { $('search-results').innerHTML = '<p class="muted">Digite pelo menos 2 letras do nome ou do apelido.</p>'; return; }
+  try {
+    const d = await api('/api/athletes/search?q=' + encodeURIComponent(q));
+    $('search-results').innerHTML = d.athletes.map(a => `
+      <div class="card post">
+        <div class="post-head" onclick="openAthlete(${a.account_id})">
+          ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
+          <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+          <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
+          ${locationText(a) ? `<br><span class="muted">📍 ${esc(locationText(a))}</span>` : ''}
+          ${beltHTML(a.belt, a.belt_degree, true)}</div>
+        </div>
+        ${!a.is_me ? `<button onclick="followAthlete(${a.account_id}, this)">${a.following ? 'Seguindo ✓' : 'Seguir'}</button>` : ''}
+      </div>`).join('') || '<p class="muted">Ninguém com esse nome. Confira a escrita ou peça pra ele criar a conta no BJJComm.</p>';
+  } catch (e) { $('search-results').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+$('btn-search').onclick = searchAthletes;
+$('search-q').oninput = () => { clearTimeout(window._searchT); window._searchT = setTimeout(searchAthletes, 500); };
+
 function showMain() {
   $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
@@ -177,7 +208,7 @@ $('btn-edit-profile').onclick = showProfileForm;
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
-  ['foryou', 'community', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
+  ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
 });
 $('btn-logout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} token = ''; localStorage.removeItem('bjjcomm_token'); me = null; location.reload(); };
@@ -248,6 +279,7 @@ $('btn-add-mod').onclick = async () => {
 
 // Init
 (async () => {
+  populateCountries();
   await loadAcademies();
   if (token) {
     try { me = await api('/api/me'); if (!me.has_profile) showProfileForm(); else showMain(); } catch { /* mantém o login salvo; uma falha passageira (ex.: atualização no ar) não desloga */ }
