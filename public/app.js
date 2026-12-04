@@ -137,6 +137,10 @@ async function loadFeeds() {
         <button onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button></div>`).join('') || '<p class="muted">Ainda sem vídeos. Seja o primeiro!</p>'}
       </div>`).join('');
     if (me?.account.is_moderator) {
+      // O botão do menu e a seção tinham o mesmo id ("tab-moderation") e o
+      // navegador só achava o botão — por isso a aba abria vazia. Agora são
+      // ids diferentes e os dois são mostrados aqui.
+      $('nav-moderation').hidden = false;
       $('tab-moderation').hidden = false;
       try {
         const s = await api('/api/moderation/stats');
