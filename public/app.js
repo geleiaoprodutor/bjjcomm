@@ -90,7 +90,7 @@ function postCard(p, hideFollow) {
     <p class="muted">${p.start_time ? 'Início do treino: ' + new Date(p.start_time).toLocaleString('pt-BR') + ' · ' : ''}Postado em ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
     ${p.oss_count ? `<button class="link" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
-    <button class="secondary" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
+    <button class="secondary comment-toggle" data-post="${p.id}" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
     <div class="comments" hidden></div>
     ${me && !hideFollow && p.account_id !== me.account.id ? (p.following ? `<button class="secondary" onclick="unfollowAthlete(${p.account_id})">Seguindo ✓</button>` : `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>`) : ''}
     ${me && p.account_id === me.account.id ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
@@ -129,13 +129,13 @@ window.showOss = async (kind, id) => {
 };
 $('btn-close-oss').onclick = () => { $('oss-modal').hidden = true; };
 // Comentários: só quem segue o atleta pode comentar.
-const commentBtns = {};
+
 window.toggleComments = async (id, btn) => {
     // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
   // aparece no For You e na Comunidade, e o id duplicado fazia o navegador
   // abrir a caixa da outra aba (escondida), parecendo que nada acontecia.
   const box = btn.closest('.post').querySelector('.comments');
-  commentBtns[id] = btn;
+  
   if (box.hidden) { box.hidden = false; await loadComments(id, box); }
   else box.hidden = true;
 };
@@ -146,7 +146,9 @@ async function loadComments(id, box) {
       + (d.can_comment
         ? `<div class="row"><input placeholder="Escreva um comentário..." maxlength="500"><button onclick="sendComment(${id}, this)">Comentar</button></div>`
         : `<p class="muted">Só quem segue o atleta pode comentar.</p>`);
-    if (commentBtns[id]) commentBtns[id].textContent = `💬 Comentários (${d.comments.length})`;
+    // Atualiza o número em TODOS os lugares onde esse post aparece (For You,
+    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
+    document.querySelectorAll(`button.comment-toggle[data-post="${id}"]`).forEach(b => b.textContent = `💬 Comentários (${d.comments.length})`);
   } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 window.sendComment = async (id, btn) => {
@@ -354,7 +356,9 @@ function hideFollowsScreen() {
   currentFollows = null;
 }
 function showProfileTab() {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === 'profile'));
+  // Atualiza o número em TODOS os lugares onde esse post aparece (For You,
+    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === 'profile'));
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== 'profile'; });
   $('athlete-view').hidden = true;
 }
@@ -425,8 +429,12 @@ function showProfileForm() {
 window.showProfileForm = showProfileForm;
 $('btn-edit-profile').onclick = showProfileForm;
 
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+// Atualiza o número em TODOS os lugares onde esse post aparece (For You,
+    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
+    document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  // Atualiza o número em TODOS os lugares onde esse post aparece (For You,
+    // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
+    document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
   hideFollowsScreen();
