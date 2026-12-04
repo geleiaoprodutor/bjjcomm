@@ -60,8 +60,7 @@ function categoryFromAge(age) {
   if (age <= 55) return 'Master 5';
   return 'Master 6';
 }
-function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
-
+function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 async function initDb() {
   const schemaPath = path.join(__dirname, 'schema.sql');
   if (fs.existsSync(schemaPath)) await pool.query(fs.readFileSync(schemaPath, 'utf8'));
@@ -70,6 +69,83 @@ async function initDb() {
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS country TEXT`);
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS state TEXT`);
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS city TEXT`);
+  // Troféus: posts de troféu (com vídeo do desafio, quando houver) e fim da semana do desafio.
+  await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS video_data TEXT`);
+  await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'training'`);
+  await pool.query(`ALTER TABLE challenges ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ`);
+  // Desafio sem fim marcado termina no domingo da semana em que foi criado.
+  await pool.query(`UPDATE challenges SET ends_at = (date_trunc('week', created_at) + INTERVAL '6 days 23 hours 59 minutes') WHERE ends_at IS NULL`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS trophies (
+    id SERIAL PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, -- weekly | monthly
+    challenge_id INTEGER REFERENCES challenges(id) ON DELETE SET NULL,
+    entry_id INTEGER REFERENCES challenge_entries(id) ON DELETE SET NULL,
+    academy TEXT,
+    year INTEGER, month INTEGER,
+    awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    posted BOOLEAN, -- NULL = esperando a pessoa decidir se posta no feed
+    post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS monthly_challenges (
+    id SERIAL PRIMARY KEY,
+    year INTEGER NOT NULL, month INTEGER NOT NULL,
+    title TEXT NOT NULL, target_minutes INTEGER NOT NULL,
+    description TEXT,
+    UNIQUE (year, month)
+  )`);
+  // Desafio mensal de dezembro/2026: 12h de treinos.
+  await pool.query(`INSERT INTO monthly_challenges (year, month, title, target_minutes, description)
+    SELECT 2026, 12, 'Desafio 12h de Treinos', 720, 'Complete 12 horas de treino em dezembro. A barrinha vai enchendo com os treinos que você posta.'
+    WHERE NOT EXISTS (SELECT 1 FROM monthly_challenges WHERE year = 2026 AND month = 12)`);
+}
+const MONTH_NAMES_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+// Troféus: roda quando alguém abre o app (sem serviço externo de agenda).
+// - Semanal: desafio cuja semana já acabou (domingo 23h59) e ainda sem troféu:
+//   o vídeo com mais Oss de CADA academia ganha o Troféu da Comunidade.
+// - Mensal: quem completou as horas do desafio do mês ganha o troféu.
+// O troféu nasce com posted = NULL: o aviso aparece para o ganhador decidir se posta no feed.
+async function checkTrophies(accountId) {
+  const ended = await pool.query(
+    `SELECT * FROM challenges WHERE ends_at IS NOT NULL AND ends_at < NOW()
+     AND NOT EXISTS (SELECT 1 FROM trophies t WHERE t.kind = 'weekly' AND t.challenge_id = challenges.id)`);
+  for (const c of ended.rows) {
+    const entries = await pool.query(
+      `SELECT e.id AS entry_id, e.account_id, e.video_data,
+              CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END AS academy,
+              COUNT(l.account_id)::int AS oss
+       FROM challenge_entries e
+       JOIN profiles pr ON pr.account_id = e.account_id
+       LEFT JOIN entry_likes l ON l.entry_id = e.id
+       WHERE e.challenge_id = $1 AND e.status = 'active'
+       GROUP BY e.id, e.account_id, e.video_data, pr.academy, pr.academy_custom
+       ORDER BY academy, oss DESC, e.created_at ASC`, [c.id]);
+    const seen = new Set();
+    for (const e of entries.rows) {
+      if (!e.academy || seen.has(e.academy)) continue;
+      seen.add(e.academy);
+      await pool.query(
+        `INSERT INTO trophies (account_id, kind, challenge_id, entry_id, academy)
+         VALUES ($1, 'weekly', $2, $3, $4)
+         ON CONFLICT DO NOTHING`, [e.account_id, c.id, e.entry_id, e.academy]);
+    }
+    await pool.query('UPDATE challenges SET is_active = FALSE WHERE id = $1', [c.id]);
+  }
+  const mc = await pool.query(
+    `SELECT * FROM monthly_challenges WHERE year = EXTRACT(YEAR FROM NOW())::int AND month = EXTRACT(MONTH FROM NOW())::int`);
+  if (mc.rows.length) {
+    const mins = await pool.query(
+      `SELECT COALESCE(SUM(duration_minutes),0)::int AS mins FROM posts
+       WHERE account_id = $1 AND status = 'active' AND kind = 'training'
+       AND date_trunc('month', created_at) = date_trunc('month', NOW())`, [accountId]);
+    if (mins.rows[0].mins >= mc.rows[0].target_minutes) {
+      await pool.query(
+        `INSERT INTO trophies (account_id, kind, year, month)
+         SELECT $1, 'monthly', $2, $3
+         WHERE NOT EXISTS (SELECT 1 FROM trophies WHERE account_id = $1 AND kind = 'monthly' AND year = $2 AND month = $3)`,
+        [accountId, mc.rows[0].year, mc.rows[0].month]);
+    }
+  }
 }
 async function auth(req, res, next) {
   const token = String(req.headers.authorization || '').replace(/^Bearer /i, '');
@@ -108,18 +184,19 @@ async function statsFor(accountId) {
      WHERE e.account_id = $1 AND e.status='active' AND e.id IN (
        SELECT id FROM (SELECT id, RANK() OVER (PARTITION BY challenge_id ORDER BY (SELECT COUNT(*) FROM entry_likes l WHERE l.entry_id = challenge_entries.id) DESC) AS rk FROM challenge_entries) t WHERE rk <= 3
      )`, [accountId]).catch(() => ({ rows: [{ seals: 0 }] }));
-  return { trainings: r.rows[0].trainings, mat_minutes: r.rows[0].mat_minutes, rolls_month: r.rows[0].rolls_month, seals: seals.rows[0].seals || 0 };
+  const trophies = await pool.query('SELECT COUNT(*)::int AS n FROM trophies WHERE account_id = $1', [accountId]);
+  return { trainings: r.rows[0].trainings, mat_minutes: r.rows[0].mat_minutes, rolls_month: r.rows[0].rolls_month, seals: seals.rows[0].seals || 0, trophies: trophies.rows[0].n };
 }
 async function postsWithMeta(accountId, whereSql, params) {
   const r = await pool.query(
-    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data,
+    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.video_data, p.kind, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data,
             (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id = p.id) AS oss_count,
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me
      FROM posts p JOIN profiles pr ON pr.account_id = p.account_id
      WHERE p.status = 'active' ${whereSql}
      ORDER BY p.created_at DESC LIMIT 100`, params);
   return r.rows.map(row => ({
-    id: row.id, account_id: row.account_id, photo_data: row.post_photo_data, note: row.note,
+    id: row.id, account_id: row.account_id, photo_data: row.post_photo_data, video_data: row.video_data, kind: row.kind, note: row.note,
     rolls: row.rolls, minutes_per_roll: row.minutes_per_roll,
     total_roll_minutes: row.rolls * row.minutes_per_roll,
     duration_minutes: row.duration_minutes, start_time: row.start_time, gi: row.gi,
@@ -378,6 +455,55 @@ app.post('/api/challenge-entries/:id/oss', auth, async (req, res) => {
   else await pool.query('INSERT INTO entry_likes (account_id, entry_id) VALUES ($1,$2)', [req.user.id, req.params.id]);
   const n = await pool.query('SELECT COUNT(*)::int AS n FROM entry_likes WHERE entry_id=$1', [req.params.id]);
   res.json({ ok: true, oss_count: n.rows[0].n, oss_by_me: !has.rows.length });
+});
+
+// ---------- troféus (semanal da comunidade + mensal) ----------
+// Progresso do desafio mensal do mês (horas de treino postadas).
+app.get('/api/challenge/monthly-hours', auth, async (req, res) => {
+  const mc = await pool.query(
+    `SELECT * FROM monthly_challenges WHERE year = EXTRACT(YEAR FROM NOW())::int AND month = EXTRACT(MONTH FROM NOW())::int`);
+  if (!mc.rows.length) return res.json({ challenge: null });
+  const mins = await pool.query(
+    `SELECT COALESCE(SUM(duration_minutes),0)::int AS mins FROM posts
+     WHERE account_id = $1 AND status = 'active' AND kind = 'training'
+     AND date_trunc('month', created_at) = date_trunc('month', NOW())`, [req.user.id]);
+  const m = mins.rows[0].mins, t = mc.rows[0].target_minutes;
+  res.json({ challenge: { title: mc.rows[0].title, target_minutes: t, month_name: MONTH_NAMES_PT[mc.rows[0].month - 1], description: mc.rows[0].description },
+    minutes: m, progress: Math.min(1, m / t), completed: m >= t });
+});
+// Troféus aguardando a decisão do ganhador (postar no feed ou não).
+app.get('/api/trophies/pending', auth, async (req, res) => {
+  await checkTrophies(req.user.id);
+  const r = await pool.query(
+    `SELECT t.*, c.title AS challenge_title,
+            (SELECT title FROM monthly_challenges mc WHERE mc.year = t.year AND mc.month = t.month) AS monthly_title
+     FROM trophies t LEFT JOIN challenges c ON c.id = t.challenge_id
+     WHERE t.account_id = $1 AND t.posted IS NULL ORDER BY t.awarded_at DESC`, [req.user.id]);
+  res.json({ trophies: r.rows.map(t => ({ ...t, month_name: t.month ? MONTH_NAMES_PT[t.month - 1] : null })) });
+});
+// "Sim, postar no meu feed": cria a postagem padrão do troféu.
+app.post('/api/trophies/:id/post', auth, async (req, res) => {
+  const t = await pool.query('SELECT * FROM trophies WHERE id=$1 AND account_id=$2 AND posted IS NULL', [req.params.id, req.user.id]);
+  if (!t.rows.length) return res.status(404).json({ error: 'Troféu não encontrado ou já decidido.' });
+  const tr = t.rows[0];
+  let note, video = null;
+  if (tr.kind === 'weekly') {
+    const e = await pool.query('SELECT video_data FROM challenge_entries WHERE id=$1', [tr.entry_id]);
+    video = e.rows[0] ? e.rows[0].video_data : null;
+    note = `🏆 MELHOR RASPAGEM DA COMUNIDADE ${String(tr.academy || '').toUpperCase()} — Troféu da Comunidade!`;
+  } else {
+    note = `🏆 DESAFIO DE ${String(MONTH_NAMES_PT[(tr.month || 1) - 1]).toUpperCase()} CONCLUÍDO COM SUCESSO!`;
+  }
+  const p = await pool.query(
+    "INSERT INTO posts (account_id, kind, video_data, note, rolls, minutes_per_roll, duration_minutes, gi) VALUES ($1,'trophy',$2,$3,0,0,0,'Gi') RETURNING id",
+    [req.user.id, video, note]);
+  await pool.query('UPDATE trophies SET posted = TRUE, post_id = $1 WHERE id = $2', [p.rows[0].id, tr.id]);
+  res.json({ ok: true, post_id: p.rows[0].id });
+});
+// "Não, obrigado": dispensa o aviso sem postar.
+app.post('/api/trophies/:id/dismiss', auth, async (req, res) => {
+  await pool.query('UPDATE trophies SET posted = FALSE WHERE id=$1 AND account_id=$2 AND posted IS NULL', [req.params.id, req.user.id]);
+  res.json({ ok: true });
 });
 
 // ---------- denúncias e moderação ----------
