@@ -39,6 +39,7 @@
     <img id="pf-photo-preview" class="avatar-lg" hidden>
     <input id="pf-name" placeholder="Nome completo">
     <input id="pf-nickname" placeholder="Apelido (ex.: Geleia)">
+    <input id="pf-bio" placeholder="Sua frase (ex.: O jiu-jitsu mudou minha vida)" maxlength="140">
     <label>Data de nascimento <input id="pf-birthdate" type="date"></label>
     <div id="pf-category" class="msg"></div>
     <label>Faixa
@@ -91,6 +92,11 @@
     </label>
     <input id="pf-academy-custom" placeholder="Qual academia? (só se for Outra)" hidden>
     <input id="pf-professor" placeholder="Nome do mestre / professor (obrigatório)">
+    <div class="row">
+      <label>País <input id="pf-country" placeholder="Brasil"></label>
+      <label>Estado <input id="pf-state" placeholder="Sergipe"></label>
+      <label>Cidade <input id="pf-city" placeholder="Aracaju"></label>
+    </div>
     <button id="btn-save-profile">Salvar perfil</button>
     <div id="profile-msg" class="msg"></div>
   </section>
@@ -160,6 +166,6 @@
     </section>
   </main>
 </div>
-<script src="/app.js?v=5"></script>
+<script src="/app.js?v=6"></script>
 </body>
 </html>
