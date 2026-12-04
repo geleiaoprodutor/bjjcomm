@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0f">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=7">
+<link rel="stylesheet" href="/style.css?v=8">
 </head>
 <body>
 <div id="app">
@@ -37,6 +37,13 @@
     <p class="muted">Preencha seus dados. A idade define sua categoria IBJJF automaticamente.</p>
     <label>Foto de perfil <input id="pf-photo" type="file" accept="image/*"></label>
     <img id="pf-photo-preview" class="avatar-lg" hidden>
+    <div id="pf-cropper" hidden>
+      <p class="muted">Encaixe sua foto dentro do círculo: arraste para mover e use o controle para aumentar ou diminuir.</p>
+      <div id="pf-crop-wrap"><img id="pf-crop-img" alt=""><div id="pf-crop-circle"></div></div>
+      <label>Aumentar / diminuir <input id="pf-crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label>
+      <button id="btn-crop-ok">Usar esta foto</button>
+      <button id="btn-crop-cancel" class="secondary">Cancelar</button>
+    </div>
     <input id="pf-name" placeholder="Nome completo">
     <input id="pf-nickname" placeholder="Apelido (ex.: Geleia)">
     <input id="pf-bio" placeholder="Sua frase (ex.: O jiu-jitsu mudou minha vida)" maxlength="140">
@@ -189,6 +196,6 @@
     <div id="follows-list"></div>
   </section>
 </div>
-<script src="/app.js?v=17"></script>
+<script src="/app.js?v=18"></script>
 </body>
 </html>
