@@ -168,7 +168,6 @@
 
     <section id="tab-profile" hidden>
       <div id="my-profile"></div>
-      <div id="follows-panel" hidden></div>
       <button id="btn-edit-profile" class="secondary">Editar meu perfil</button>
     </section>
 
@@ -176,10 +175,15 @@
       <button id="btn-back-feed" class="secondary">← Voltar</button>
       <div id="athlete-detail"></div>
       <div id="athlete-posts"></div>
-      <div id="athlete-follows" hidden></div>
     </section>
   </main>
+
+  <!-- Tela só da lista de Seguidores / Seguindo (abre ao tocar no número do perfil) -->
+  <section id="screen-follows" class="card" hidden>
+    <button id="btn-back-follows" class="secondary">← Voltar</button>
+    <div id="follows-list"></div>
+  </section>
 </div>
-<script src="/app.js?v=13"></script>
+<script src="/app.js?v=14"></script>
 </body>
 </html>
