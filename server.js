@@ -359,6 +359,14 @@ app.post('/api/posts/:id/report', auth, async (req, res) => {
   res.json({ ok: true, message: 'Denúncia enviada para a moderação.' });
 });
 
+app.get('/api/moderation/stats', auth, requireModerator, async (req, res) => {
+  const acc = (await pool.query('SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE confirmed)::int AS confirmed FROM accounts')).rows[0];
+  const prof = (await pool.query('SELECT COUNT(*)::int AS n FROM profiles')).rows[0];
+  const posts = (await pool.query(`SELECT COUNT(*)::int AS trainings, COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS rolls_month FROM posts WHERE status='active'`)).rows[0];
+  const vids = (await pool.query(`SELECT COUNT(*)::int AS n FROM challenge_entries WHERE status='active'`)).rows[0];
+  const reps = (await pool.query('SELECT COUNT(*)::int AS n FROM reports')).rows[0];
+  res.json({ accounts: acc.total, confirmed: acc.confirmed, profiles: prof.n, trainings: posts.trainings, rolls_month: posts.rolls_month, videos: vids.n, reports: reps.n });
+});
 app.get('/api/moderation/queue', auth, requireModerator, async (req, res) => {
   const r = await pool.query(
     `SELECT p.*, pr.name, pr.nickname, pr.academy,
