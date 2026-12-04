@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0f">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=2">
 </head>
 <body>
 <div id="app">
@@ -47,6 +47,7 @@
       </select>
     </label>
     <label>Grau <input id="pf-degree" type="number" min="0" max="6" value="0"></label>
+    <div id="pf-belt-preview"></div>
     <label>Academia
       <div class="search-box">🔍 <input id="pf-academy-search" placeholder="Pesquisar academia… (ex.: De La Riva)" autocomplete="off"></div>
       <select id="pf-academy" size="6">
@@ -159,6 +160,6 @@
     </section>
   </main>
 </div>
-<script src="/app.js?v=4"></script>
+<script src="/app.js?v=5"></script>
 </body>
 </html>
