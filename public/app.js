@@ -91,7 +91,7 @@ function postCard(p, hideFollow) {
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
     ${p.oss_count ? `<button class="link" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
     <button class="secondary comment-toggle" data-post="${p.id}" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
-    <div class="comments" hidden></div>
+    <div class="comments" data-post="${p.id}" hidden></div>
     ${me && !hideFollow && p.account_id !== me.account.id ? (p.following ? `<button class="secondary" onclick="unfollowAthlete(${p.account_id})">Seguindo ✓</button>` : `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>`) : ''}
     ${me && p.account_id === me.account.id ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
   </article>`;
@@ -142,10 +142,15 @@ window.toggleComments = async (id, btn) => {
 async function loadComments(id, box) {
   try {
     const d = await api(`/api/posts/${id}/comments`);
-    box.innerHTML = d.comments.map(c => `<div class="comment">${c.photo_data ? `<img class="avatar" src="${c.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(c.name)}</b> ${c.nickname ? `“${esc(c.nickname)}”` : ''} <span class="muted">${new Date(c.created_at).toLocaleString('pt-BR')}</span><p>${esc(c.text)}</p></div>${c.can_delete ? `<button onclick="deleteComment(${c.id}, ${id}, this)">Excluir</button>` : ''}</div>`).join('')
+    const html = d.comments.map(c => `<div class="comment">${c.photo_data ? `<img class="avatar" src="${c.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(c.name)}</b> ${c.nickname ? `“${esc(c.nickname)}”` : ''} <span class="muted">${new Date(c.created_at).toLocaleString('pt-BR')}</span><p>${esc(c.text)}</p></div>${c.can_delete ? `<button onclick="deleteComment(${c.id}, ${id}, this)">Excluir</button>` : ''}</div>`).join('')
       + (d.can_comment
         ? `<div class="row"><input placeholder="Escreva um comentário..." maxlength="500"><button onclick="sendComment(${id}, this)">Comentar</button></div>`
         : `<p class="muted">Só quem segue o atleta pode comentar.</p>`);
+    box.innerHTML = html;
+    // Se a caixa desse mesmo post já estava aberta em outro lugar (For You,
+    // Comunidade ou perfil), atualiza ela também — senão o comentário novo
+    // só aparece onde a pessoa escreveu.
+    document.querySelectorAll(`.comments[data-post="${id}"]:not([hidden])`).forEach(b => { if (b !== box) b.innerHTML = html; });
     // Atualiza o número em TODOS os lugares onde esse post aparece (For You,
     // Comunidade e perfil do atleta): o mesmo post tem um botão em cada aba.
     document.querySelectorAll(`button.comment-toggle[data-post="${id}"]`).forEach(b => b.textContent = `💬 Comentários (${d.comments.length})`);
