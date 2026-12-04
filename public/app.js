@@ -132,8 +132,25 @@ function showProfileForm() {
   // Se a lista de academias não carregou na abertura da página, tenta de novo aqui.
   if (!academies.length) loadAcademies();
   if (me?.profile) {
-    // A data de nascimento exata não é mostrada a outros atletas; aqui é o próprio dono do perfil.
-    $('pf-name').value = me.profile.name; $('pf-nickname').value = me.profile.nickname || '';
+    const pr = me.profile;
+    $('pf-name').value = pr.name; $('pf-nickname').value = pr.nickname || '';
+    if (pr.birthdate) { $('pf-birthdate').value = String(pr.birthdate).slice(0, 10); $('pf-category').textContent = 'Categoria IBJJF: ' + categoryFromBirthdate($('pf-birthdate').value); }
+    if (pr.belt) $('pf-belt').value = pr.belt;
+    $('pf-degree').value = pr.belt_degree ?? 0;
+    if (pr.academy_custom) {
+      $('pf-academy-search').value = '';
+      renderAcademies('');
+      $('pf-academy').value = 'Outra academia...';
+      $('pf-academy-custom').hidden = false; $('pf-academy-custom').value = pr.academy_custom;
+    } else if (pr.academy) {
+      $('pf-academy-search').value = pr.academy;
+      renderAcademies(pr.academy);
+      $('pf-academy').value = pr.academy;
+      $('pf-academy-custom').hidden = true;
+    }
+    $('pf-professor').value = pr.professor || '';
+    // Mantém a foto já salva: sem isso, salvar o perfil sem escolher a foto de novo apagava a foto.
+    if (pr.photo_data) { $('pf-photo-preview').src = pr.photo_data; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = pr.photo_data; }
   }
 }
 window.showProfileForm = showProfileForm;
@@ -212,6 +229,6 @@ $('btn-add-mod').onclick = async () => {
 (async () => {
   await loadAcademies();
   if (token) {
-    try { me = await api('/api/me'); if (!me.has_profile) showProfileForm(); else showMain(); } catch { token = ''; localStorage.removeItem('bjjcomm_token'); }
+    try { me = await api('/api/me'); if (!me.has_profile) showProfileForm(); else showMain(); } catch { /* mantém o login salvo; uma falha passageira (ex.: atualização no ar) não desloga */ }
   }
 })();
