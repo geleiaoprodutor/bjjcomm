@@ -34,6 +34,7 @@ function beltHTML(belt, degree, small) {
   return `<div class="belt${small ? ' belt-sm' : ''}"><div class="belt-bar" style="background:${color}"><span class="tarja${isBlack ? ' red' : ''}">${stripes}</span></div><span class="belt-label">${esc(label)}</span></div>`;
 }
 function updateBeltPreview() { const el = $('pf-belt-preview'); if (el) el.innerHTML = beltHTML($('pf-belt').value, parseInt($('pf-degree').value || '0', 10)); }
+function locationText(p) { return [p.city, p.state, p.country].filter(Boolean).join(', '); }
 
 function renderAcademies(filter = '') {
   const list = [...academies, 'Outra academia...'].filter(a => norm(a).includes(norm(filter)));
@@ -85,6 +86,8 @@ window.openAthlete = async (id) => {
       <h2>${esc(d.athlete.name)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
       <p>${esc(d.athlete.category)}</p>
       ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}
+      ${d.athlete.bio ? `<p class="bio">“${esc(d.athlete.bio)}”</p>` : ''}
+      ${locationText(d.athlete) ? `<p class="muted">📍 ${esc(locationText(d.athlete))}</p>` : ''}
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
@@ -136,7 +139,7 @@ function showMain() {
   $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
   loadFeeds();
-  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
+  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationText(me.profile) ? `<p class="muted">📍 ${esc(locationText(me.profile))}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
 }
 function showProfileForm() {
   $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
@@ -160,6 +163,10 @@ function showProfileForm() {
       $('pf-academy-custom').hidden = true;
     }
     $('pf-professor').value = pr.professor || '';
+    $('pf-bio').value = pr.bio || '';
+    $('pf-country').value = pr.country || '';
+    $('pf-state').value = pr.state || '';
+    $('pf-city').value = pr.city || '';
     updateBeltPreview();
     // Mantém a foto já salva: sem isso, salvar o perfil sem escolher a foto de novo apagava a foto.
     if (pr.photo_data) { $('pf-photo-preview').src = pr.photo_data; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = pr.photo_data; }
@@ -217,6 +224,7 @@ $('btn-save-profile').onclick = async () => {
       name: $('pf-name').value, nickname: $('pf-nickname').value, birthdate: $('pf-birthdate').value,
       belt: $('pf-belt').value, belt_degree: $('pf-degree').value, academy: $('pf-academy').value,
       academy_custom: $('pf-academy-custom').value, professor: $('pf-professor').value,
+      bio: $('pf-bio').value, country: $('pf-country').value, state: $('pf-state').value, city: $('pf-city').value,
       photo_data: $('pf-photo-preview').dataset.data || null }) });
     $('profile-msg').textContent = 'Perfil salvo!'; $('profile-msg').className = 'msg ok';
     me = await api('/api/me'); showMain();
