@@ -58,3 +58,6 @@ div.fc{cursor:default}
 .follows-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #2a2a33}
 .follows-row .post-head{flex:1;margin:0}
 .follows-row button{width:auto;padding:8px 14px;margin:0;flex:none}
+
+/* Aviso de troféu (dourado) no topo do For You */
+.trophy-alert{border:2px solid #d4a017;background:#241d03}
