@@ -245,9 +245,7 @@ async function loadFeeds() {
       <p class="muted">🏆 No domingo à noite, o vídeo com mais Oss de cada academia ganha o Troféu da Comunidade! O ganhador recebe um aviso e pode postar o troféu no feed.</p>
       <label>Vídeo da raspagem <input type="file" accept="video/*" id="ch-video-${c.id}"></label>
       <button onclick="sendChallenge(${c.id})">Enviar vídeo do desafio</button>
-      ${c.entries.map((e, j) => `<div class="card"><p>${j < 3 ? '<span class="trophy">🏆</span> ' : ''}<b>${esc(e.name)}</b> ${e.nickname ? `“${esc(e.nickname)}”` : ''} — ${e.oss_count} Oss</p>
-        ${e.video_data ? `<video src="${e.video_data}" controls></video>` : ''}
-        <button onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button></div>`).join('') || '<p class="muted">Ainda sem vídeos. Seja o primeiro!</p>'}
+      <p class="muted">Seu vídeo vai direto para a Comunidade da sua academia — é lá que o pessoal vê e dá Oss.</p>
       </div>`).join('');
     if (me?.account.is_moderator) {
       // Mostra só o BOTÃO da Moderação no menu. A seção em si só aparece quando
@@ -280,7 +278,7 @@ async function loadFeeds() {
 window.sendChallenge = async (cid) => {
   const f = $('ch-video-' + cid)?.files?.[0]; if (!f) return alert('Escolha um vídeo.');
   const data = await fileToDataUrl(f);
-  try { await api(`/api/challenges/${cid}/entries`, { method: 'POST', body: JSON.stringify({ video_data: data, title: f.name }) }); alert('Vídeo enviado!'); loadFeeds(); } catch (e) { alert(e.message); }
+  try { await api(`/api/challenges/${cid}/entries`, { method: 'POST', body: JSON.stringify({ video_data: data, title: f.name }) }); alert('Vídeo enviado! Ele já está na Comunidade da sua academia.'); loadFeeds(); } catch (e) { alert(e.message); }
 };
 window.ossEntry = async (id, btn) => { try { const d = await api(`/api/challenge-entries/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
 window.modAction = async (id, action) => { try { await api(`/api/moderation/posts/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
