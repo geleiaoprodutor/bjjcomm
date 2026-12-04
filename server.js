@@ -237,6 +237,17 @@ app.post('/api/profile', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/api/athletes/search', auth, async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) return res.json({ athletes: [] });
+  const like = `%${q}%`;
+  const r = await pool.query(
+    `SELECT p.*, EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $2 AND f.followed_id = p.account_id) AS following
+     FROM profiles p WHERE p.name ILIKE $1 OR p.nickname ILIKE $1 ORDER BY p.name LIMIT 20`,
+    [like, req.user.id]);
+  res.json({ athletes: r.rows.map(p => ({ ...publicProfileRow(p), following: p.following, is_me: p.account_id === req.user.id })) });
+});
+
 app.get('/api/athletes/:id', auth, async (req, res) => {
   const p = await pool.query('SELECT * FROM profiles WHERE account_id=$1', [req.params.id]);
   if (!p.rows.length) return res.status(404).json({ error: 'Atleta não encontrado.' });
