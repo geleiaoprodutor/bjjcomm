@@ -25,6 +25,15 @@ function categoryFromBirthdate(bd) {
   return `Master 6 (${a} anos)`;
 }
 function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+const BELT_COLORS = { Branca: '#f2f2f2', Azul: '#2563eb', Roxa: '#7c3aed', Marrom: '#7b4b26', Preta: '#16161a' };
+function beltHTML(belt, degree, small) {
+  const color = BELT_COLORS[belt] || '#888';
+  const isBlack = belt === 'Preta';
+  const stripes = Array.from({ length: Math.min(degree || 0, 6) }, () => '<i></i>').join('');
+  const label = `Faixa ${belt}${degree ? ' · ' + degree + 'º grau' : ''}`;
+  return `<div class="belt${small ? ' belt-sm' : ''}"><div class="belt-bar" style="background:${color}"><span class="tarja${isBlack ? ' red' : ''}">${stripes}</span></div><span class="belt-label">${esc(label)}</span></div>`;
+}
+function updateBeltPreview() { const el = $('pf-belt-preview'); if (el) el.innerHTML = beltHTML($('pf-belt').value, parseInt($('pf-degree').value || '0', 10)); }
 
 function renderAcademies(filter = '') {
   const list = [...academies, 'Outra academia...'].filter(a => norm(a).includes(norm(filter)));
@@ -47,7 +56,8 @@ function postCard(p) {
     <div class="post-head" onclick="openAthlete(${p.account_id})">
       ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
       <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
-      <span class="muted">${esc(a.category)} · Faixa ${esc(a.belt)} ${a.belt_degree ? a.belt_degree + 'º grau' : ''} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span></div>
+      <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
+      ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
     ${p.photo_data ? `<img class="post-photo" src="${p.photo_data}">` : ''}
     <p>${esc(p.note || '')}</p>
@@ -73,7 +83,8 @@ window.openAthlete = async (id) => {
     $('athlete-detail').innerHTML = `
       ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : ''}
       <h2>${esc(d.athlete.name)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
-      <p>${esc(d.athlete.category)} · Faixa ${esc(d.athlete.belt)} ${d.athlete.belt_degree ? d.athlete.belt_degree + 'º grau' : ''}</p>
+      <p>${esc(d.athlete.category)}</p>
+      ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
@@ -125,7 +136,7 @@ function showMain() {
   $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
   loadFeeds();
-  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)} · Faixa ${esc(me.profile.belt)} ${me.profile.belt_degree ? me.profile.belt_degree + 'º grau' : ''}</p><p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
+  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
 }
 function showProfileForm() {
   $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
@@ -149,6 +160,7 @@ function showProfileForm() {
       $('pf-academy-custom').hidden = true;
     }
     $('pf-professor').value = pr.professor || '';
+    updateBeltPreview();
     // Mantém a foto já salva: sem isso, salvar o perfil sem escolher a foto de novo apagava a foto.
     if (pr.photo_data) { $('pf-photo-preview').src = pr.photo_data; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = pr.photo_data; }
   }
@@ -195,6 +207,7 @@ $('btn-inbox').onclick = async () => {
 
 // Perfil
 $('pf-birthdate').onchange = () => { $('pf-category').textContent = 'Categoria IBJJF: ' + categoryFromBirthdate($('pf-birthdate').value); };
+$('pf-belt').onchange = updateBeltPreview; $('pf-degree').oninput = updateBeltPreview;
 $('pf-academy-search').oninput = e => renderAcademies(e.target.value);
 $('pf-academy').onchange = () => { $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...'; };
 $('pf-photo').onchange = async e => { const f = e.target.files[0]; if (!f) return; const d = await fileToDataUrl(f); $('pf-photo-preview').src = d; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = d; };
