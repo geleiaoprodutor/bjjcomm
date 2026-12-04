@@ -28,8 +28,15 @@ function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u03
 
 function renderAcademies(filter = '') {
   const list = [...academies, 'Outra academia...'].filter(a => norm(a).includes(norm(filter)));
-  $('pf-academy').innerHTML = list.map(a => `<option>${esc(a)}</option>`).join('');
-  $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...';
+  const sel = $('pf-academy');
+  sel.innerHTML = list.length
+    ? list.map(a => `<option>${esc(a)}</option>`).join('')
+    : `<option disabled>Nenhuma academia encontrada — apague a busca</option>`;
+  $('pf-academy-custom').hidden = sel.value !== 'Outra academia...';
+}
+async function loadAcademies() {
+  try { const d = await api('/api/academies'); academies = d.academies; } catch { academies = []; }
+  renderAcademies($('pf-academy-search')?.value || '');
 }
 
 function postCard(p) {
@@ -122,6 +129,8 @@ function showMain() {
 }
 function showProfileForm() {
   $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
+  // Se a lista de academias não carregou na abertura da página, tenta de novo aqui.
+  if (!academies.length) loadAcademies();
   if (me?.profile) {
     // A data de nascimento exata não é mostrada a outros atletas; aqui é o próprio dono do perfil.
     $('pf-name').value = me.profile.name; $('pf-nickname').value = me.profile.nickname || '';
@@ -201,8 +210,7 @@ $('btn-add-mod').onclick = async () => {
 
 // Init
 (async () => {
-  try { const d = await api('/api/academies'); academies = d.academies; } catch { academies = []; }
-  renderAcademies();
+  await loadAcademies();
   if (token) {
     try { me = await api('/api/me'); if (!me.has_profile) showProfileForm(); else showMain(); } catch { token = ''; localStorage.removeItem('bjjcomm_token'); }
   }
