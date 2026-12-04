@@ -276,6 +276,21 @@ app.delete('/api/follow/:id', auth, async (req, res) => {
   res.json({ ok: true, following: false });
 });
 
+// Listas de Seguindo e Seguidores do meu perfil
+app.get('/api/me/following', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT p.* FROM profiles p JOIN follows f ON f.followed_id = p.account_id
+     WHERE f.follower_id = $1 ORDER BY p.name`, [req.user.id]);
+  res.json({ athletes: r.rows.map(p => ({ ...publicProfileRow(p), following: true, is_me: false })) });
+});
+app.get('/api/me/followers', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT p.*, EXISTS(SELECT 1 FROM follows f2 WHERE f2.follower_id = $2 AND f2.followed_id = p.account_id) AS following
+     FROM profiles p JOIN follows f ON f.follower_id = p.account_id
+     WHERE f.followed_id = $1 ORDER BY p.name`, [req.user.id, req.user.id]);
+  res.json({ athletes: r.rows.map(p => ({ ...publicProfileRow(p), following: p.following, is_me: false })) });
+});
+
 // ---------- posts / feeds ----------
 app.post('/api/posts', auth, async (req, res) => {
   try {
