@@ -64,6 +64,11 @@ function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u03
 async function initDb() {
   const schemaPath = path.join(__dirname, 'schema.sql');
   if (fs.existsSync(schemaPath)) await pool.query(fs.readFileSync(schemaPath, 'utf8'));
+  // Colunas novas no perfil (frase + localização): criadas sem apagar os perfis que já existem.
+  await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS bio TEXT`);
+  await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS country TEXT`);
+  await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS state TEXT`);
+  await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS city TEXT`);
 }
 async function auth(req, res, next) {
   const token = String(req.headers.authorization || '').replace(/^Bearer /i, '');
@@ -86,7 +91,8 @@ function publicProfileRow(p) {
     account_id: p.account_id, name: p.name, nickname: p.nickname,
     age, category: categoryFromAge(age), belt: p.belt, belt_degree: p.belt_degree,
     academy: p.academy === 'Outra academia...' ? (p.academy_custom || 'Outra') : p.academy,
-    professor: p.professor, photo_data: p.photo_data
+    professor: p.professor, photo_data: p.photo_data,
+    bio: p.bio, country: p.country, state: p.state, city: p.city
   };
 }
 async function statsFor(accountId) {
@@ -209,7 +215,7 @@ app.get('/api/me', auth, async (req, res) => {
 
 app.post('/api/profile', auth, async (req, res) => {
   try {
-    const { name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data } = req.body;
+    const { name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data, bio, country, state, city } = req.body;
     if (!name || !birthdate || !belt || !academy || !professor)
       return res.status(400).json({ error: 'Preencha nome, data de nascimento, faixa, academia e nome do mestre/professor.' });
     const age = ageFromBirthdate(birthdate);
@@ -220,12 +226,12 @@ app.post('/api/profile', auth, async (req, res) => {
     if (academy !== 'Outra academia...' && !ACADEMIES.includes(academy))
       return res.status(400).json({ error: 'Academia inválida.' });
     await pool.query(
-      `INSERT INTO profiles (account_id, name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, NOW())
+      `INSERT INTO profiles (account_id, name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data, bio, country, state, city, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, NOW())
        ON CONFLICT (account_id) DO UPDATE SET name=EXCLUDED.name, nickname=EXCLUDED.nickname, birthdate=EXCLUDED.birthdate,
        belt=EXCLUDED.belt, belt_degree=EXCLUDED.belt_degree, academy=EXCLUDED.academy, academy_custom=EXCLUDED.academy_custom,
-       professor=EXCLUDED.professor, photo_data=EXCLUDED.photo_data, updated_at=NOW()`,
-      [req.user.id, name, nickname || null, birthdate, belt, parseInt(belt_degree || 0), academy, academy_custom || null, professor, photo_data || null]);
+       professor=EXCLUDED.professor, photo_data=EXCLUDED.photo_data, bio=EXCLUDED.bio, country=EXCLUDED.country, state=EXCLUDED.state, city=EXCLUDED.city, updated_at=NOW()`,
+      [req.user.id, name, nickname || null, birthdate, belt, parseInt(belt_degree || 0), academy, academy_custom || null, professor, photo_data || null, bio || null, country || null, state || null, city || null]);
     const p = await pool.query('SELECT * FROM profiles WHERE account_id=$1', [req.user.id]);
     res.json({ ok: true, profile: publicProfileRow(p.rows[0]) });
   } catch (e) { res.status(500).json({ error: e.message }); }
