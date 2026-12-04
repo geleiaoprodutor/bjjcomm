@@ -124,8 +124,14 @@ window.openAthlete = async (id) => {
   try {
     const d = await api(`/api/athletes/${id}`);
     currentAthleteId = id;
+    // Tela só do perfil: esconde o app principal inteiro (o feed fica por
+    // trás, mas não aparece ao rolar — antes o perfil ficava embaixo do
+    // For You na mesma página, e subir a rolagem voltava pro feed).
+    $('screen-main').hidden = true;
+    $('screen-follows').hidden = true;
     $('athlete-view').hidden = false;
     $('athlete-detail').hidden = false; $('athlete-posts').hidden = false;
+    window.scrollTo(0, 0);
     $('athlete-detail').innerHTML = `
       <div class="profile-top">
         ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
@@ -140,10 +146,9 @@ window.openAthlete = async (id) => {
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
     $('athlete-posts').innerHTML = d.posts.map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
-    $('athlete-view').scrollIntoView();
   } catch (e) { alert(e.message); }
 };
-$('btn-back-feed').onclick = () => { $('athlete-view').hidden = true; };
+$('btn-back-feed').onclick = () => { $('athlete-view').hidden = true; $('screen-main').hidden = false; window.scrollTo(0, 0); };
 $('btn-back-follows').onclick = closeFollowsList;
 
 async function loadFeeds() {
@@ -246,8 +251,10 @@ async function showFollowsList(id, kind, returnTo) {
   if (!panel) return;
   const title = kind === 'followers' ? 'Seguidores' : 'Seguindo';
   currentFollows = { id, kind, returnTo };
-  // Tela só da lista: esconde o app principal inteiro (feed, abas, perfil).
+  // Tela só da lista: esconde o app principal inteiro (feed, abas, perfil)
+  // e o perfil do atleta, se estava aberto.
   $('screen-main').hidden = true;
+  $('athlete-view').hidden = true;
   $('screen-follows').hidden = false;
   panel.innerHTML = `<h3>${title}</h3><p class="muted">Carregando…</p>`;
   window.scrollTo(0, 0);
@@ -292,6 +299,7 @@ function showMain() {
   loadFeeds();
   currentFollows = null;
   $('screen-follows').hidden = true;
+  $('athlete-view').hidden = true;
   $('my-profile').hidden = false; $('btn-edit-profile').hidden = false;
   if (me?.profile) {
     // Números do lado da foto, que nem o Instagram: treinos, seguidores, seguindo.
@@ -308,7 +316,7 @@ function showMain() {
   }
 }
 function showProfileForm() {
-  $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
+  $('screen-auth').hidden = true; $('screen-main').hidden = true; $('athlete-view').hidden = true; $('screen-profile').hidden = false;
   // Se a lista de academias não carregou na abertura da página, tenta de novo aqui.
   if (!academies.length) loadAcademies();
   if (me?.profile) {
