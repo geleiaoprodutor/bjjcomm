@@ -93,7 +93,7 @@
     <input id="pf-academy-custom" placeholder="Qual academia? (só se for Outra)" hidden>
     <input id="pf-professor" placeholder="Nome do mestre / professor (obrigatório)">
     <div class="row">
-      <label>País <input id="pf-country" placeholder="Brasil"></label>
+      <label>País <select id="pf-country"></select></label>
       <label>Estado <input id="pf-state" placeholder="Sergipe"></label>
       <label>Cidade <input id="pf-city" placeholder="Aracaju"></label>
     </div>
@@ -106,6 +106,7 @@
     <nav>
       <button data-tab="foryou" class="active">For You</button>
       <button data-tab="community">Comunidade</button>
+      <button data-tab="search">Buscar</button>
       <button data-tab="challenges">Desafios</button>
       <button data-tab="moderation" id="tab-moderation" hidden>Moderação</button>
       <button data-tab="profile">Perfil</button>
@@ -140,6 +141,16 @@
       <div id="feed-community"></div>
     </section>
 
+    <section id="tab-search" hidden>
+      <div class="card">
+        <h3>Buscar atletas</h3>
+        <p class="muted">Ache um amigo pelo nome ou apelido e siga ele. Depois os treinos dele aparecem no seu For You.</p>
+        <div class="search-box">🔍 <input id="search-q" placeholder="Nome ou apelido… (ex.: Geleia)" autocomplete="off"></div>
+        <button id="btn-search">Buscar</button>
+      </div>
+      <div id="search-results"></div>
+    </section>
+
     <section id="tab-challenges" hidden>
       <div id="challenges-list"></div>
     </section>
@@ -166,6 +177,6 @@
     </section>
   </main>
 </div>
-<script src="/app.js?v=6"></script>
+<script src="/app.js?v=7"></script>
 </body>
 </html>
