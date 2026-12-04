@@ -91,8 +91,8 @@ function postCard(p, hideFollow) {
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
     ${p.oss_count ? `<button class="link" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
     <button class="secondary" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
-    <div class="comments" id="comments-${p.id}" hidden></div>
-    ${me && !hideFollow && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
+    <div class="comments" hidden></div>
+    ${me && !hideFollow && p.account_id !== me.account.id ? (p.following ? `<button class="secondary" onclick="unfollowAthlete(${p.account_id})">Seguindo ✓</button>` : `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>`) : ''}
     ${me && p.account_id === me.account.id ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
   </article>`;
 }
@@ -131,32 +131,36 @@ $('btn-close-oss').onclick = () => { $('oss-modal').hidden = true; };
 // Comentários: só quem segue o atleta pode comentar.
 const commentBtns = {};
 window.toggleComments = async (id, btn) => {
-  const box = $('comments-' + id);
+    // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
+  // aparece no For You e na Comunidade, e o id duplicado fazia o navegador
+  // abrir a caixa da outra aba (escondida), parecendo que nada acontecia.
+  const box = btn.closest('.post').querySelector('.comments');
   commentBtns[id] = btn;
-  if (box.hidden) { box.hidden = false; await loadComments(id); }
+  if (box.hidden) { box.hidden = false; await loadComments(id, box); }
   else box.hidden = true;
 };
-async function loadComments(id) {
-  const box = $('comments-' + id);
+async function loadComments(id, box) {
   try {
     const d = await api(`/api/posts/${id}/comments`);
-    box.innerHTML = d.comments.map(c => `<div class="comment">${c.photo_data ? `<img class="avatar" src="${c.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(c.name)}</b> ${c.nickname ? `“${esc(c.nickname)}”` : ''} <span class="muted">${new Date(c.created_at).toLocaleString('pt-BR')}</span><p>${esc(c.text)}</p></div>${c.can_delete ? `<button onclick="deleteComment(${c.id}, ${id})">Excluir</button>` : ''}</div>`).join('')
+    box.innerHTML = d.comments.map(c => `<div class="comment">${c.photo_data ? `<img class="avatar" src="${c.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(c.name)}</b> ${c.nickname ? `“${esc(c.nickname)}”` : ''} <span class="muted">${new Date(c.created_at).toLocaleString('pt-BR')}</span><p>${esc(c.text)}</p></div>${c.can_delete ? `<button onclick="deleteComment(${c.id}, ${id}, this)">Excluir</button>` : ''}</div>`).join('')
       + (d.can_comment
-        ? `<div class="row"><input id="comment-input-${id}" placeholder="Escreva um comentário..." maxlength="500"><button onclick="sendComment(${id})">Comentar</button></div>`
+        ? `<div class="row"><input placeholder="Escreva um comentário..." maxlength="500"><button onclick="sendComment(${id}, this)">Comentar</button></div>`
         : `<p class="muted">Só quem segue o atleta pode comentar.</p>`);
     if (commentBtns[id]) commentBtns[id].textContent = `💬 Comentários (${d.comments.length})`;
   } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
-window.sendComment = async (id) => {
-  const input = $('comment-input-' + id);
+window.sendComment = async (id, btn) => {
+
+  const box = btn.closest('.comments');
+  const input = box.querySelector('input');
   const text = input.value.trim();
   if (!text) return;
-  try { await api(`/api/posts/${id}/comments`, { method: 'POST', body: JSON.stringify({ text }) }); loadComments(id); }
+  try { await api(`/api/posts/${id}/comments`, { method: 'POST', body: JSON.stringify({ text }) }); loadComments(id, box); }
   catch (e) { alert(e.message); }
 };
-window.deleteComment = async (cid, pid) => {
+window.deleteComment = async (cid, pid, btn) => {
   if (!confirm('Excluir este comentário?')) return;
-  try { await api(`/api/comments/${cid}`, { method: 'DELETE' }); loadComments(pid); } catch (e) { alert(e.message); }
+  try { await api(`/api/comments/${cid}`, { method: 'DELETE' }); loadComments(pid, btn.closest('.comments')); } catch (e) { alert(e.message); }
 };
 window.modAcademy = async (id, action) => { try { await api(`/api/moderation/academy-requests/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
 window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
