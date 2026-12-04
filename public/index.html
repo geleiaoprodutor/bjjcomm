@@ -172,13 +172,16 @@
       <div id="my-profile"></div>
       <button id="btn-edit-profile" class="secondary">Editar meu perfil</button>
     </section>
-
-    <section id="athlete-view" class="card" hidden>
-      <button id="btn-back-feed" class="secondary">← Voltar</button>
-      <div id="athlete-detail"></div>
-      <div id="athlete-posts"></div>
-    </section>
   </main>
+
+  <!-- Perfil do atleta: tela só dele (fora do <main>). Antes ficava embaixo do
+       For You na mesma página, e ao rolar pra cima a pessoa voltava pro feed
+       sem entender — parecia que o perfil tinha sumido. -->
+  <section id="athlete-view" class="card" hidden>
+    <button id="btn-back-feed" class="secondary">← Voltar</button>
+    <div id="athlete-detail"></div>
+    <div id="athlete-posts"></div>
+  </section>
 
   <!-- Tela só da lista de Seguidores / Seguindo (abre ao tocar no número do perfil) -->
   <section id="screen-follows" class="card" hidden>
@@ -186,6 +189,6 @@
     <div id="follows-list"></div>
   </section>
 </div>
-<script src="/app.js?v=16"></script>
+<script src="/app.js?v=17"></script>
 </body>
 </html>
