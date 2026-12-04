@@ -98,6 +98,28 @@ async function initDb() {
   await pool.query(`INSERT INTO monthly_challenges (year, month, title, target_minutes, description)
     SELECT 2026, 12, 'Desafio 12h de Treinos', 720, 'Complete 12 horas de treino em dezembro. A barrinha vai enchendo com os treinos que você posta.'
     WHERE NOT EXISTS (SELECT 1 FROM monthly_challenges WHERE year = 2026 AND month = 12)`);
+  // Comentários nas postagens (só quem segue o atleta pode comentar).
+  await pool.query(`CREATE TABLE IF NOT EXISTS comments (
+    id SERIAL PRIMARY KEY,
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  // Academias: a lista agora vive no banco (antes era fixa no código), para
+  // que uma academia nova aprovada pelo moderador já apareça para todo mundo.
+  await pool.query(`CREATE TABLE IF NOT EXISTS academies (name TEXT PRIMARY KEY)`);
+  await pool.query(`INSERT INTO academies (name) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING`, [ACADEMIES]);
+  // Solicitação de academia nova: o cliente pede (nome + onde fica) e o
+  // moderador aprova ou rejeita na aba Moderação.
+  await pool.query(`CREATE TABLE IF NOT EXISTS academy_requests (
+    id SERIAL PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    location TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
 }
 const MONTH_NAMES_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 // Troféus: roda quando alguém abre o app (sem serviço externo de agenda).
@@ -191,7 +213,9 @@ async function postsWithMeta(accountId, whereSql, params) {
   const r = await pool.query(
     `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.video_data, p.kind, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data,
             (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id = p.id) AS oss_count,
-            EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me
+            EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me,
+            (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count,
+            (EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id) OR p.account_id = $1) AS can_comment
      FROM posts p JOIN profiles pr ON pr.account_id = p.account_id
      WHERE p.status = 'active' ${whereSql}
      ORDER BY p.created_at DESC LIMIT 100`, params);
@@ -201,6 +225,7 @@ async function postsWithMeta(accountId, whereSql, params) {
     total_roll_minutes: row.rolls * row.minutes_per_roll,
     duration_minutes: row.duration_minutes, start_time: row.start_time, gi: row.gi,
     created_at: row.created_at, oss_count: row.oss_count, oss_by_me: row.oss_by_me,
+    comment_count: row.comment_count, can_comment: row.can_comment,
     athlete: publicProfileRow(row)
   }));
 }
@@ -219,7 +244,10 @@ async function sendEmailCode(email, code) {
 
 // ---------- rotas públicas ----------
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'BJJComm', beta: true }));
-app.get('/api/academies', (req, res) => res.json({ academies: ACADEMIES }));
+app.get('/api/academies', async (req, res) => {
+  const r = await pool.query('SELECT name FROM academies ORDER BY name');
+  res.json({ academies: r.rows.map(x => x.name) });
+});
 
 app.post('/api/auth/register', async (req, res) => {
   try {
@@ -303,7 +331,7 @@ app.get('/api/me', auth, async (req, res) => {
 
 app.post('/api/profile', auth, async (req, res) => {
   try {
-    const { name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data, bio, country, state, city } = req.body;
+    const { name, nickname, birthdate, belt, belt_degree, academy, academy_custom, academy_location, professor, photo_data, bio, country, state, city } = req.body;
     if (!name || !birthdate || !belt || !academy || !professor)
       return res.status(400).json({ error: 'Preencha nome, data de nascimento, faixa, academia e nome do mestre/professor.' });
     const age = ageFromBirthdate(birthdate);
@@ -311,8 +339,10 @@ app.post('/api/profile', auth, async (req, res) => {
     if (!belts.includes(belt)) return res.status(400).json({ error: 'Faixa inválida.' });
     if (age < 18 && !['Branca','Azul','Roxa'].includes(belt))
       return res.status(400).json({ error: 'Para juvenil (menor de 18), a IBJJF só permite faixa branca, azul ou roxa.' });
-    if (academy !== 'Outra academia...' && !ACADEMIES.includes(academy))
-      return res.status(400).json({ error: 'Academia inválida.' });
+    if (academy !== 'Outra academia...') {
+      const ok = await pool.query('SELECT 1 FROM academies WHERE name=$1', [academy]);
+      if (!ok.rows.length) return res.status(400).json({ error: 'Academia inválida.' });
+    }
     await pool.query(
       `INSERT INTO profiles (account_id, name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data, bio, country, state, city, updated_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, NOW())
@@ -320,6 +350,16 @@ app.post('/api/profile', auth, async (req, res) => {
        belt=EXCLUDED.belt, belt_degree=EXCLUDED.belt_degree, academy=EXCLUDED.academy, academy_custom=EXCLUDED.academy_custom,
        professor=EXCLUDED.professor, photo_data=EXCLUDED.photo_data, bio=EXCLUDED.bio, country=EXCLUDED.country, state=EXCLUDED.state, city=EXCLUDED.city, updated_at=NOW()`,
       [req.user.id, name, nickname || null, birthdate, belt, parseInt(belt_degree || 0), academy, academy_custom || null, professor, photo_data || null, bio || null, country || null, state || null, city || null]);
+    // Academia nova ("Outra academia..."): vira uma solicitação pendente para
+    // o moderador aprovar na aba Moderação — o cliente já fica com a academia
+    // no perfil, e depois que aprovar ela entra na lista para todo mundo.
+    if (academy === 'Outra academia...' && academy_custom) {
+      await pool.query(
+        `INSERT INTO academy_requests (account_id, name, location)
+         SELECT $1, $2, $3 WHERE NOT EXISTS (
+           SELECT 1 FROM academy_requests WHERE LOWER(TRIM(name)) = LOWER(TRIM($2)) AND status IN ('pending','approved'))`,
+        [req.user.id, String(academy_custom).trim(), academy_location ? String(academy_location).trim() : null]);
+    }
     const p = await pool.query('SELECT * FROM profiles WHERE account_id=$1', [req.user.id]);
     res.json({ ok: true, profile: publicProfileRow(p.rows[0]) });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -404,11 +444,34 @@ app.get('/api/feed/for-you', auth, async (req, res) => {
 
 app.get('/api/feed/community', auth, async (req, res) => {
   const me = await pool.query('SELECT academy, academy_custom FROM profiles WHERE account_id=$1', [req.user.id]);
-  if (!me.rows.length) return res.json({ posts: [], needs_profile: true });
+  if (!me.rows.length) return res.json({ posts: [], entries: [], member_count: 0, needs_profile: true });
   const ac = me.rows[0];
+  const academyName = ac.academy === 'Outra academia...' ? ac.academy_custom : ac.academy;
   const posts = await postsWithMeta(req.user.id, 'AND (pr.academy = $2 OR (pr.academy = $3 AND pr.academy_custom = $4))',
     [req.user.id, ac.academy, 'Outra academia...', ac.academy_custom]);
-  res.json({ posts, academy: ac.academy === 'Outra academia...' ? ac.academy_custom : ac.academy });
+  // Quantas pessoas estão nessa comunidade (só o número, sem listar quem são).
+  const mc = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM profiles pr WHERE (pr.academy = $1 OR (pr.academy = 'Outra academia...' AND pr.academy_custom = $2))`,
+    [ac.academy, ac.academy_custom]);
+  // Vídeos do desafio da semana também aparecem aqui, na Comunidade da
+  // academia, para captar Oss — o Oss dado aqui é o mesmo do Desafios
+  // (mesmo vídeo, mesma contagem, vale para o Troféu da Comunidade).
+  const en = await pool.query(
+    `SELECT e.*, c.title AS challenge_title, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data, pr.bio, pr.country, pr.state, pr.city,
+            (SELECT COUNT(*)::int FROM entry_likes l WHERE l.entry_id = e.id) AS oss_count,
+            EXISTS(SELECT 1 FROM entry_likes l WHERE l.entry_id = e.id AND l.account_id = $1) AS oss_by_me
+     FROM challenge_entries e
+     JOIN challenges c ON c.id = e.challenge_id AND c.is_active = TRUE
+     JOIN profiles pr ON pr.account_id = e.account_id
+     WHERE e.status = 'active' AND (pr.academy = $2 OR (pr.academy = 'Outra academia...' AND pr.academy_custom = $4))
+     ORDER BY e.created_at DESC`,
+    [req.user.id, ac.academy, 'Outra academia...', ac.academy_custom]);
+  const entries = en.rows.map(row => ({
+    id: row.id, account_id: row.account_id, video_data: row.video_data, title: row.title,
+    challenge_title: row.challenge_title, created_at: row.created_at,
+    oss_count: row.oss_count, oss_by_me: row.oss_by_me, athlete: publicProfileRow(row)
+  }));
+  res.json({ posts, entries, member_count: mc.rows[0].n, academy: academyName });
 });
 
 app.post('/api/posts/:id/oss', auth, async (req, res) => {
@@ -419,6 +482,54 @@ app.post('/api/posts/:id/oss', auth, async (req, res) => {
   else await pool.query('INSERT INTO post_likes (account_id, post_id) VALUES ($1,$2)', [req.user.id, req.params.id]);
   const n = await pool.query('SELECT COUNT(*)::int AS n FROM post_likes WHERE post_id=$1', [req.params.id]);
   res.json({ ok: true, oss_count: n.rows[0].n, oss_by_me: !has.rows.length });
+});
+
+// Quem deu Oss no post (nome, apelido e foto de quem deu).
+app.get('/api/posts/:id/oss', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT pr.name, pr.nickname, pr.photo_data FROM post_likes l
+     JOIN profiles pr ON pr.account_id = l.account_id WHERE l.post_id=$1 ORDER BY pr.name`, [req.params.id]);
+  res.json({ people: r.rows });
+});
+// Quem deu Oss no vídeo do desafio.
+app.get('/api/challenge-entries/:id/oss', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT pr.name, pr.nickname, pr.photo_data FROM entry_likes l
+     JOIN profiles pr ON pr.account_id = l.account_id WHERE l.entry_id=$1 ORDER BY pr.name`, [req.params.id]);
+  res.json({ people: r.rows });
+});
+
+// ---------- comentários ----------
+// Só quem segue o atleta (ou o próprio atleta) pode comentar na postagem.
+app.get('/api/posts/:id/comments', auth, async (req, res) => {
+  const p = await pool.query('SELECT account_id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
+  if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
+  const can = await pool.query('SELECT 1 FROM follows WHERE follower_id=$1 AND followed_id=$2', [req.user.id, p.rows[0].account_id]);
+  const canComment = can.rows.length > 0 || String(p.rows[0].account_id) === String(req.user.id);
+  const r = await pool.query(
+    `SELECT c.*, pr.name, pr.nickname, pr.photo_data FROM comments c
+     JOIN profiles pr ON pr.account_id = c.account_id WHERE c.post_id=$1 ORDER BY c.created_at ASC`, [req.params.id]);
+  res.json({ comments: r.rows.map(c => ({ ...c, can_delete: String(c.account_id) === String(req.user.id) || String(p.rows[0].account_id) === String(req.user.id) })), can_comment: canComment });
+});
+app.post('/api/posts/:id/comments', auth, async (req, res) => {
+  const text = String(req.body.text || '').trim();
+  if (!text) return res.status(400).json({ error: 'Escreva o comentário.' });
+  if (text.length > 500) return res.status(400).json({ error: 'Comentário muito longo (máx. 500 caracteres).' });
+  const p = await pool.query('SELECT account_id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
+  if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
+  const can = await pool.query('SELECT 1 FROM follows WHERE follower_id=$1 AND followed_id=$2', [req.user.id, p.rows[0].account_id]);
+  if (!can.rows.length && String(p.rows[0].account_id) !== String(req.user.id))
+    return res.status(403).json({ error: 'Só quem segue o atleta pode comentar.' });
+  const r = await pool.query('INSERT INTO comments (post_id, account_id, text) VALUES ($1,$2,$3) RETURNING id', [req.params.id, req.user.id, text]);
+  res.json({ ok: true, id: r.rows[0].id });
+});
+app.delete('/api/comments/:id', auth, async (req, res) => {
+  const c = await pool.query('SELECT c.*, p.account_id AS post_owner FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id=$1', [req.params.id]);
+  if (!c.rows.length) return res.status(404).json({ error: 'Comentário não encontrado.' });
+  if (String(c.rows[0].account_id) !== String(req.user.id) && String(c.rows[0].post_owner) !== String(req.user.id))
+    return res.status(403).json({ error: 'Você não pode excluir este comentário.' });
+  await pool.query('DELETE FROM comments WHERE id=$1', [req.params.id]);
+  res.json({ ok: true });
 });
 
 // Excluir o próprio post (só o dono; some do feed, das estatísticas e da contagem do desafio mensal).
@@ -518,7 +629,7 @@ app.post('/api/trophies/:id/dismiss', auth, async (req, res) => {
 app.post('/api/posts/:id/report', auth, async (req, res) => {
   const { reason, details } = req.body;
   if (!REPORT_REASONS.includes(reason)) return res.status(400).json({ error: 'Motivo inválido.', reasons: REPORT_REASONS });
-  const p = await pool.query('SELECT account_id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
+  const p = await pool.query('SELECT id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
   if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
   if (String(p.rows[0].account_id) === String(req.user.id)) return res.status(400).json({ error: 'Você não pode denunciar a sua própria publicação.' });
   await pool.query('INSERT INTO reports (post_id, reporter_id, reason, details) VALUES ($1,$2,$3,$4)', [req.params.id, req.user.id, reason, details || null]);
@@ -561,6 +672,27 @@ app.post('/api/moderation/posts/:id/unhide', auth, requireModerator, async (req,
 });
 app.post('/api/moderation/posts/:id/remove', auth, requireModerator, async (req, res) => {
   await pool.query("UPDATE posts SET status='removed' WHERE id=$1", [req.params.id]); res.json({ ok: true });
+});
+
+// Solicitações de academia nova: o moderador vê a fila, aprova (a academia
+// entra na lista para todo mundo escolher) ou rejeita.
+app.get('/api/moderation/academy-requests', auth, requireModerator, async (req, res) => {
+  const r = await pool.query(
+    `SELECT ar.*, pr.name AS requester_name FROM academy_requests ar
+     LEFT JOIN profiles pr ON pr.account_id = ar.account_id
+     WHERE ar.status='pending' ORDER BY ar.created_at DESC`);
+  res.json({ requests: r.rows });
+});
+app.post('/api/moderation/academy-requests/:id/approve', auth, requireModerator, async (req, res) => {
+  const r = await pool.query(`SELECT * FROM academy_requests WHERE id=$1 AND status='pending'`, [req.params.id]);
+  if (!r.rows.length) return res.status(404).json({ error: 'Solicitação não encontrada.' });
+  await pool.query('INSERT INTO academies (name) VALUES ($1) ON CONFLICT DO NOTHING', [r.rows[0].name]);
+  await pool.query(`UPDATE academy_requests SET status='approved' WHERE id=$1`, [req.params.id]);
+  res.json({ ok: true });
+});
+app.post('/api/moderation/academy-requests/:id/reject', auth, requireModerator, async (req, res) => {
+  await pool.query(`UPDATE academy_requests SET status='rejected' WHERE id=$1 AND status='pending'`, [req.params.id]);
+  res.json({ ok: true });
 });
 
 // ---------- SPA fallback ----------
