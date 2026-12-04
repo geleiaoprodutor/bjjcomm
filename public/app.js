@@ -71,7 +71,7 @@ async function loadAcademies() {
   renderAcademies($('pf-academy-search')?.value || '');
 }
 
-function postCard(p) {
+function postCard(p, hideFollow) {
   const a = p.athlete;
   const canReport = me && p.account_id !== me.account.id;
   return `<article class="card post">
@@ -87,7 +87,7 @@ function postCard(p) {
     <p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>
     <p class="muted">${p.start_time ? 'Início: ' + new Date(p.start_time).toLocaleString('pt-BR') : ''} · ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
     <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
-    ${me && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
+    ${me && !hideFollow && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
   </article>`;
 }
 window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
@@ -113,7 +113,7 @@ window.openAthlete = async (id) => {
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
-    $('athlete-posts').innerHTML = d.posts.map(postCard).join('') || '<p class="muted">Ainda sem posts.</p>';
+    $('athlete-posts').innerHTML = d.posts.map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
     $('athlete-view').scrollIntoView();
   } catch (e) { alert(e.message); }
 };
@@ -228,11 +228,15 @@ $('btn-logout').onclick = async () => { try { await api('/api/auth/logout', { me
 
 // Auth
 $('btn-register').onclick = async () => {
+  const btn = $('btn-register');
+  if (btn.disabled) return;
+  btn.disabled = true;
   try {
     const d = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: $('auth-email').value, password: $('auth-pass').value }) });
     $('auth-msg').textContent = d.message; $('auth-msg').className = 'msg ok'; $('confirm-box').hidden = false;
     if (d.test_code) $('inbox-msg').textContent = 'Código de teste (beta): ' + d.test_code;
   } catch (e) { $('auth-msg').textContent = e.message; }
+  finally { btn.disabled = false; }
 };
 $('btn-login').onclick = async () => {
   try {
