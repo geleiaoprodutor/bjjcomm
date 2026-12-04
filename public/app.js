@@ -125,7 +125,7 @@ function showMain() {
   $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
   loadFeeds();
-  if (me?.profile) { $('my-profile').innerHTML = `<div class="card"><h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)} · Faixa ${esc(me.profile.belt)} ${me.profile.belt_degree ? me.profile.belt_degree + 'º grau' : ''}</p><p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
+  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)} · Faixa ${esc(me.profile.belt)} ${me.profile.belt_degree ? me.profile.belt_degree + 'º grau' : ''}</p><p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
 }
 function showProfileForm() {
   $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
