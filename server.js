@@ -421,6 +421,14 @@ app.post('/api/posts/:id/oss', auth, async (req, res) => {
   res.json({ ok: true, oss_count: n.rows[0].n, oss_by_me: !has.rows.length });
 });
 
+// Excluir o próprio post (só o dono; some do feed, das estatísticas e da contagem do desafio mensal).
+app.delete('/api/posts/:id', auth, async (req, res) => {
+  const p = await pool.query('SELECT id FROM posts WHERE id=$1 AND account_id=$2 AND status=$3', [req.params.id, req.user.id, 'active']);
+  if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
+  await pool.query("UPDATE posts SET status='removed' WHERE id=$1", [req.params.id]);
+  res.json({ ok: true });
+});
+
 // ---------- desafio mensal ----------
 app.get('/api/challenge/monthly', auth, async (req, res) => {
   const s = await statsFor(req.user.id);
