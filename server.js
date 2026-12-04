@@ -60,7 +60,8 @@ function categoryFromAge(age) {
   if (age <= 55) return 'Master 5';
   return 'Master 6';
 }
-function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
 async function initDb() {
   const schemaPath = path.join(__dirname, 'schema.sql');
   if (fs.existsSync(schemaPath)) await pool.query(fs.readFileSync(schemaPath, 'utf8'));
@@ -263,7 +264,23 @@ app.get('/api/athletes/:id', auth, async (req, res) => {
   if (!p.rows.length) return res.status(404).json({ error: 'Atleta não encontrado.' });
   const posts = await postsWithMeta(req.user.id, 'AND p.account_id = $2', [req.user.id, req.params.id]);
   const following = await pool.query('SELECT 1 FROM follows WHERE follower_id=$1 AND followed_id=$2', [req.user.id, req.params.id]);
-  res.json({ athlete: publicProfileRow(p.rows[0]), stats: await statsFor(req.params.id), posts, following: following.rows.length > 0, is_me: String(req.params.id) === String(req.user.id) });
+  const counts = await pool.query('SELECT (SELECT COUNT(*)::int FROM follows WHERE followed_id=$1) AS followers, (SELECT COUNT(*)::int FROM follows WHERE follower_id=$1) AS following', [req.params.id]);
+  res.json({ athlete: publicProfileRow(p.rows[0]), stats: await statsFor(req.params.id), posts, following: following.rows.length > 0, is_me: String(req.params.id) === String(req.user.id), followers_count: counts.rows[0].followers, following_count: counts.rows[0].following });
+});
+
+// Listas de Seguindo e Seguidores de qualquer atleta (o perfil dele mostra os números; tocar abre a lista)
+app.get('/api/athletes/:id/following', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT p.* FROM profiles p JOIN follows f ON f.followed_id = p.account_id
+     WHERE f.follower_id = $1 ORDER BY p.name`, [req.params.id]);
+  res.json({ athletes: r.rows.map(p => ({ ...publicProfileRow(p), following: true, is_me: p.account_id === req.user.id })) });
+});
+app.get('/api/athletes/:id/followers', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT p.*, EXISTS(SELECT 1 FROM follows f2 WHERE f2.follower_id = $2 AND f2.followed_id = p.account_id) AS following
+     FROM profiles p JOIN follows f ON f.follower_id = p.account_id
+     WHERE f.followed_id = $1 ORDER BY p.name`, [req.params.id, req.user.id]);
+  res.json({ athletes: r.rows.map(p => ({ ...publicProfileRow(p), following: p.following, is_me: p.account_id === req.user.id })) });
 });
 
 app.post('/api/follow/:id', auth, async (req, res) => {
