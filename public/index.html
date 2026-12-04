@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0f">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=8">
+<link rel="stylesheet" href="/style.css?v=9">
 </head>
 <body>
 <div id="app">
@@ -98,6 +98,7 @@
       </select>
     </label>
     <input id="pf-academy-custom" placeholder="Qual academia? (só se for Outra)" hidden>
+    <input id="pf-academy-location" placeholder="Onde fica essa academia? (cidade/UF)" hidden>
     <input id="pf-professor" placeholder="Nome do mestre / professor (obrigatório)">
     <div class="row">
       <label>País <span id="pf-country-flag" class="flag-big"></span><select id="pf-country"></select></label>
@@ -134,7 +135,7 @@
         <div id="post-total" class="msg"></div>
         <div class="row">
           <label>Duração (min) <input id="post-duration" type="number" min="1" value="60"></label>
-          <label>Início <input id="post-start" type="datetime-local"></label>
+          <label>Início do treino <input id="post-start" type="datetime-local"></label>
         </div>
         <label>Gi / No-Gi <select id="post-gi"><option>Gi</option><option>No-Gi</option></select></label>
         <input id="post-note" placeholder="Como foi o treino?">
@@ -146,6 +147,7 @@
 
     <section id="tab-community" hidden>
       <h3 id="community-title">Comunidade</h3>
+      <p id="community-count" class="muted"></p>
       <p class="muted">Todo mundo da sua academia, no Brasil e no mundo.</p>
       <div id="feed-community"></div>
     </section>
@@ -166,6 +168,7 @@
 
     <section id="tab-moderation" hidden>
       <div id="mod-stats"></div>
+      <div id="mod-academies"></div>
       <div class="card">
         <h3>Adicionar moderador</h3>
         <input id="mod-email" type="email" placeholder="E-mail do moderador (ex.: Michelleoa@live.com)">
@@ -195,7 +198,16 @@
     <button id="btn-back-follows" class="secondary">← Voltar</button>
     <div id="follows-list"></div>
   </section>
+
+  <!-- Janelinha de quem deu Oss -->
+  <div id="oss-modal" class="modal" hidden>
+    <div class="modal-card">
+      <h3>Quem deu Oss</h3>
+      <div id="oss-list"></div>
+      <button id="btn-close-oss" class="secondary">Fechar</button>
+    </div>
+  </div>
 </div>
-<script src="/app.js?v=18"></script>
+<script src="/app.js?v=19"></script>
 </body>
 </html>
