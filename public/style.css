@@ -46,3 +46,15 @@ video{width:100%;border-radius:12px}
 .flag-img{width:20px;height:auto;vertical-align:-4px;border-radius:2px}
 .flag-big .flag-img{width:30px;vertical-align:-8px}
 nav button svg{width:18px;height:18px;vertical-align:-4px;margin-right:2px}
+
+/* Perfil estilo Instagram: foto do lado dos números (treinos, seguidores, seguindo) */
+.profile-top{display:flex;align-items:center;gap:18px;margin:2px 0 4px}
+.profile-top .avatar-lg{margin:0;flex:none}
+.follow-counts{flex:1;display:flex;justify-content:space-around;gap:8px}
+.fc{display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:none;padding:0;margin:0;color:#f5f5f5;width:auto;cursor:pointer}
+div.fc{cursor:default}
+.fc b{font-size:18px}
+.fc span{font-size:13px;color:#9a9aa5}
+.follows-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #2a2a33}
+.follows-row .post-head{flex:1;margin:0}
+.follows-row button{width:auto;padding:8px 14px;margin:0;flex:none}
