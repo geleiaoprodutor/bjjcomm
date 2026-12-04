@@ -150,7 +150,6 @@ async function loadComments(id, box) {
   } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 window.sendComment = async (id, btn) => {
-
   const box = btn.closest('.comments');
   const input = box.querySelector('input');
   const text = input.value.trim();
