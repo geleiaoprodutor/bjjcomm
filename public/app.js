@@ -35,14 +35,26 @@ function beltHTML(belt, degree, small) {
 }
 function updateBeltPreview() { const el = $('pf-belt-preview'); if (el) el.innerHTML = beltHTML($('pf-belt').value, parseInt($('pf-degree').value || '0', 10)); }
 const COUNTRIES = [['Afeganistão','🇦🇫'],['África do Sul','🇿🇦'],['Albânia','🇦🇱'],['Alemanha','🇩🇪'],['Andorra','🇦🇩'],['Angola','🇦🇴'],['Antígua e Barbuda','🇦🇬'],['Arábia Saudita','🇸🇦'],['Argélia','🇩🇿'],['Argentina','🇦🇷'],['Armênia','🇦🇲'],['Austrália','🇦🇺'],['Áustria','🇦🇹'],['Azerbaijão','🇦🇿'],['Bahamas','🇧🇸'],['Bahrein','🇧🇭'],['Bangladesh','🇧🇩'],['Barbados','🇧🇧'],['Bélgica','🇧🇪'],['Belize','🇧🇿'],['Benin','🇧🇯'],['Bielorrússia','🇧🇾'],['Bolívia','🇧🇴'],['Bósnia e Herzegovina','🇧🇦'],['Botsuana','🇧🇼'],['Brasil','🇧🇷'],['Brunei','🇧🇳'],['Bulgária','🇧🇬'],['Burkina Faso','🇧🇫'],['Burundi','🇧🇮'],['Butão','🇧🇹'],['Cabo Verde','🇨🇻'],['Camarões','🇨🇲'],['Camboja','🇰🇭'],['Canadá','🇨🇦'],['Catar','🇶🇦'],['Cazaquistão','🇰🇿'],['Chade','🇹🇩'],['Chile','🇨🇱'],['China','🇨🇳'],['Chipre','🇨🇾'],['Colômbia','🇨🇴'],['Comores','🇰🇲'],['Congo','🇨🇬'],['Coreia do Norte','🇰🇵'],['Coreia do Sul','🇰🇷'],['Costa do Marfim','🇨🇮'],['Costa Rica','🇨🇷'],['Croácia','🇭🇷'],['Cuba','🇨🇺'],['Dinamarca','🇩🇰'],['Djibuti','🇩🇯'],['Dominica','🇩🇲'],['Egito','🇪🇬'],['El Salvador','🇸🇻'],['Emirados Árabes Unidos','🇦🇪'],['Equador','🇪🇨'],['Eritreia','🇪🇷'],['Eslováquia','🇸🇰'],['Eslovênia','🇸🇮'],['Espanha','🇪🇸'],['Estados Unidos','🇺🇸'],['Estônia','🇪🇪'],['Etiópia','🇪🇹'],['Fiji','🇫🇯'],['Filipinas','🇵🇭'],['Finlândia','🇫🇮'],['França','🇫🇷'],['Gabão','🇬🇦'],['Gâmbia','🇬🇲'],['Gana','🇬🇭'],['Geórgia','🇬🇪'],['Granada','🇬🇩'],['Grécia','🇬🇷'],['Guatemala','🇬🇹'],['Guiné','🇬🇳'],['Guiné-Bissau','🇬🇼'],['Guiné Equatorial','🇬🇶'],['Guiana','🇬🇾'],['Haiti','🇭🇹'],['Holanda','🇳🇱'],['Honduras','🇭🇳'],['Hungria','🇭🇺'],['Iêmen','🇾🇪'],['Ilhas Marshall','🇲🇭'],['Ilhas Salomão','🇸🇧'],['Índia','🇮🇳'],['Indonésia','🇮🇩'],['Irã','🇮🇷'],['Iraque','🇮🇶'],['Irlanda','🇮🇪'],['Islândia','🇮🇸'],['Israel','🇮🇱'],['Itália','🇮🇹'],['Jamaica','🇯🇲'],['Japão','🇯🇵'],['Jordânia','🇯🇴'],['Kiribati','🇰🇮'],['Kuwait','🇰🇼'],['Laos','🇱🇦'],['Lesoto','🇱🇸'],['Letônia','🇱🇻'],['Líbano','🇱🇧'],['Libéria','🇱🇷'],['Líbia','🇱🇾'],['Liechtenstein','🇱🇮'],['Lituânia','🇱🇹'],['Luxemburgo','🇱🇺'],['Macedônia do Norte','🇲🇰'],['Madagascar','🇲🇬'],['Malásia','🇲🇾'],['Malauí','🇲🇼'],['Maldivas','🇲🇻'],['Mali','🇲🇱'],['Malta','🇲🇹'],['Marrocos','🇲🇦'],['Maurício','🇲🇺'],['Mauritânia','🇲🇷'],['México','🇲🇽'],['Mianmar','🇲🇲'],['Micronésia','🇫🇲'],['Moçambique','🇲🇿'],['Moldávia','🇲🇩'],['Mônaco','🇲🇨'],['Mongólia','🇲🇳'],['Montenegro','🇲🇪'],['Namíbia','🇳🇦'],['Nauru','🇳🇷'],['Nepal','🇳🇵'],['Nicarágua','🇳🇮'],['Níger','🇳🇪'],['Nigéria','🇳🇬'],['Noruega','🇳🇴'],['Nova Zelândia','🇳🇿'],['Omã','🇴🇲'],['Palau','🇵🇼'],['Palestina','🇵🇸'],['Panamá','🇵🇦'],['Papua-Nova Guiné','🇵🇬'],['Paquistão','🇵🇰'],['Paraguai','🇵🇾'],['Peru','🇵🇪'],['Polônia','🇵🇱'],['Portugal','🇵🇹'],['Quênia','🇰🇪'],['Quirguistão','🇰🇬'],['Reino Unido','🇬🇧'],['República Centro-Africana','🇨🇫'],['República Democrática do Congo','🇨🇩'],['República Dominicana','🇩🇴'],['Romênia','🇷🇴'],['Ruanda','🇷🇼'],['Rússia','🇷🇺'],['Samoa','🇼🇸'],['San Marino','🇸🇲'],['Santa Lúcia','🇱🇨'],['São Cristóvão e Nevis','🇰🇳'],['São Tomé e Príncipe','🇸🇹'],['São Vicente e Granadinas','🇻🇨'],['Senegal','🇸🇳'],['Serra Leoa','🇸🇱'],['Sérvia','🇷🇸'],['Seychelles','🇸🇨'],['Singapura','🇸🇬'],['Síria','🇸🇾'],['Somália','🇸🇴'],['Sri Lanka','🇱🇰'],['Suazilândia','🇸🇿'],['Sudão','🇸🇩'],['Sudão do Sul','🇸🇸'],['Suécia','🇸🇪'],['Suíça','🇨🇭'],['Suriname','🇸🇷'],['Tailândia','🇹🇭'],['Taiwan','🇹🇼'],['Tajiquistão','🇹🇯'],['Tanzânia','🇹🇿'],['Timor-Leste','🇹🇱'],['Togo','🇹🇬'],['Tonga','🇹🇴'],['Trinidad e Tobago','🇹🇹'],['Tunísia','🇹🇳'],['Turcomenistão','🇹🇲'],['Turquia','🇹🇷'],['Tuvalu','🇹🇻'],['Ucrânia','🇺🇦'],['Uganda','🇺🇬'],['Uruguai','🇺🇾'],['Uzbequistão','🇺🇿'],['Vanuatu','🇻🇺'],['Vaticano','🇻🇦'],['Venezuela','🇻🇪'],['Vietnã','🇻🇳'],['Zâmbia','🇿🇲'],['Zimbábue','🇿🇼']];
-function flagFor(country) { const c = COUNTRIES.find(x => x[0] === country); return c ? c[1] : ''; }
+function countryCode(country) {
+  const c = COUNTRIES.find(x => x[0] === country);
+  if (!c) return '';
+  // O emoji da bandeira são duas letras regionais (🇧🇷 = B + R); vira o código "br".
+  return [...c[1]].map(ch => String.fromCharCode(97 + (ch.codePointAt(0) - 0x1F1E6))).join('');
+}
+function flagImg(country) {
+  const code = countryCode(country);
+  return code ? `<img class="flag-img" src="https://flagcdn.com/w40/${code}.png" alt="">` : '';
+}
 function populateCountries() {
   const sel = $('pf-country');
-  sel.innerHTML = '<option value="">Selecione o país…</option>' + COUNTRIES.map(([n, f]) => `<option value="${esc(n)}">${f} ${esc(n)}</option>`).join('');
+  // Sem a bandeira dentro das opções: no iPhone e no Windows, dentro da caixinha
+  // de seleção a bandeira vira as letras "BR". A bandeira aparece do lado, no #pf-country-flag.
+  sel.innerHTML = '<option value="">Selecione o país…</option>' + COUNTRIES.map(([n]) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
 }
-function locationText(p) {
-  const parts = [p.city, p.state].filter(Boolean);
-  if (p.country) parts.push((flagFor(p.country) ? flagFor(p.country) + ' ' : '') + p.country);
+function updateCountryFlag() { const el = $('pf-country-flag'); if (el) el.innerHTML = flagImg($('pf-country').value); }
+function locationHTML(p) {
+  const parts = [p.city, p.state].filter(Boolean).map(esc);
+  if (p.country) parts.push((flagImg(p.country) ? flagImg(p.country) + ' ' : '') + esc(p.country));
   return parts.join(', ');
 }
 
@@ -97,7 +109,7 @@ window.openAthlete = async (id) => {
       <p>${esc(d.athlete.category)}</p>
       ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}
       ${d.athlete.bio ? `<p class="bio">“${esc(d.athlete.bio)}”</p>` : ''}
-      ${locationText(d.athlete) ? `<p class="muted">📍 ${esc(locationText(d.athlete))}</p>` : ''}
+      ${locationHTML(d.athlete) ? `<p class="muted">📍 ${locationHTML(d.athlete)}</p>` : ''}
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
@@ -156,7 +168,7 @@ async function searchAthletes() {
           ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
           <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
           <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
-          ${locationText(a) ? `<br><span class="muted">📍 ${esc(locationText(a))}</span>` : ''}
+          ${locationHTML(a) ? `<br><span class="muted">📍 ${locationHTML(a)}</span>` : ''}
           ${beltHTML(a.belt, a.belt_degree, true)}</div>
         </div>
         ${!a.is_me ? `<button onclick="followAthlete(${a.account_id}, this)">${a.following ? 'Seguindo ✓' : 'Seguir'}</button>` : ''}
@@ -170,7 +182,7 @@ function showMain() {
   $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
   loadFeeds();
-  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationText(me.profile) ? `<p class="muted">📍 ${esc(locationText(me.profile))}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
+  if (me?.profile) { $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
 }
 function showProfileForm() {
   $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
@@ -196,6 +208,7 @@ function showProfileForm() {
     $('pf-professor').value = pr.professor || '';
     $('pf-bio').value = pr.bio || '';
     $('pf-country').value = pr.country || '';
+    updateCountryFlag();
     $('pf-state').value = pr.state || '';
     $('pf-city').value = pr.city || '';
     updateBeltPreview();
@@ -280,6 +293,8 @@ $('btn-add-mod').onclick = async () => {
 // Init
 (async () => {
   populateCountries();
+  $('pf-country').onchange = updateCountryFlag;
+  updateCountryFlag();
   await loadAcademies();
   if (token) {
     try { me = await api('/api/me'); if (!me.has_profile) showProfileForm(); else showMain(); } catch { /* mantém o login salvo; uma falha passageira (ex.: atualização no ar) não desloga */ }
