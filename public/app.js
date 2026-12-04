@@ -1,0 +1,209 @@
+// BJJComm — frontend (vanilla JS, mobile-first)
+let token = localStorage.getItem('bjjcomm_token') || '';
+let me = null;
+let academies = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Erro no servidor.');
+  return d;
+}
+function fileToDataUrl(file) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); }); }
+function categoryFromBirthdate(bd) {
+  if (!bd) return '';
+  const b = new Date(bd), n = new Date(); let a = n.getFullYear() - b.getFullYear();
+  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--;
+  if (a < 18) return `Juvenil (${a} anos)`;
+  if (a <= 29) return `Adulto (${a} anos)`;
+  if (a <= 35) return `Master 1 (${a} anos)`;
+  if (a <= 40) return `Master 2 (${a} anos)`;
+  if (a <= 45) return `Master 3 (${a} anos)`;
+  if (a <= 50) return `Master 4 (${a} anos)`;
+  if (a <= 55) return `Master 5 (${a} anos)`;
+  return `Master 6 (${a} anos)`;
+}
+function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+function renderAcademies(filter = '') {
+  const list = [...academies, 'Outra academia...'].filter(a => norm(a).includes(norm(filter)));
+  $('pf-academy').innerHTML = list.map(a => `<option>${esc(a)}</option>`).join('');
+  $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...';
+}
+
+function postCard(p) {
+  const a = p.athlete;
+  const canReport = me && p.account_id !== me.account.id;
+  return `<article class="card post">
+    ${canReport ? `<button class="report" onclick="reportPost(${p.id})">Denunciar</button>` : ''}
+    <div class="post-head" onclick="openAthlete(${p.account_id})">
+      ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
+      <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+      <span class="muted">${esc(a.category)} · Faixa ${esc(a.belt)} ${a.belt_degree ? a.belt_degree + 'º grau' : ''} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span></div>
+    </div>
+    ${p.photo_data ? `<img class="post-photo" src="${p.photo_data}">` : ''}
+    <p>${esc(p.note || '')}</p>
+    <p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>
+    <p class="muted">${p.start_time ? 'Início: ' + new Date(p.start_time).toLocaleString('pt-BR') : ''} · ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
+    <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
+    ${me && p.account_id !== me.account.id ? `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>` : ''}
+  </article>`;
+}
+window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
+window.followAthlete = async (id, btn) => { try { await api(`/api/follow/${id}`, { method: 'POST' }); btn.textContent = 'Seguindo ✓'; loadFeeds(); } catch (e) { alert(e.message); } };
+window.reportPost = async (id) => {
+  const reason = prompt('Motivo da denúncia:\n1 conteúdo impróprio/nudez\n2 besteira/fora do tema\n3 propaganda/divulgação\n4 spam\n5 outro\nDigite o número:');
+  const map = { '1': 'conteúdo impróprio/nudez', '2': 'besteira/fora do tema', '3': 'propaganda/divulgação', '4': 'spam', '5': 'outro' };
+  if (!map[reason]) return;
+  const details = prompt('Detalhes (opcional):') || '';
+  try { const d = await api(`/api/posts/${id}/report`, { method: 'POST', body: JSON.stringify({ reason: map[reason], details }) }); alert(d.message); } catch (e) { alert(e.message); }
+};
+window.openAthlete = async (id) => {
+  try {
+    const d = await api(`/api/athletes/${id}`);
+    $('athlete-view').hidden = false;
+    $('athlete-detail').innerHTML = `
+      ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : ''}
+      <h2>${esc(d.athlete.name)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
+      <p>${esc(d.athlete.category)} · Faixa ${esc(d.athlete.belt)} ${d.athlete.belt_degree ? d.athlete.belt_degree + 'º grau' : ''}</p>
+      <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
+      <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div></div>
+      ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
+    $('athlete-posts').innerHTML = d.posts.map(postCard).join('') || '<p class="muted">Ainda sem posts.</p>';
+    $('athlete-view').scrollIntoView();
+  } catch (e) { alert(e.message); }
+};
+$('btn-back-feed').onclick = () => { $('athlete-view').hidden = true; };
+
+async function loadFeeds() {
+  try {
+    const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = fy.posts.map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
+    const cm = await api('/api/feed/community');
+    $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
+    $('feed-community').innerHTML = cm.posts.map(postCard).join('') || '<p class="muted">Ainda sem posts da sua academia.</p>';
+    const m = await api('/api/challenge/monthly');
+    $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
+    const ch = await api('/api/challenges');
+    $('challenges-list').innerHTML = ch.challenges.map((c, i) => `
+      <div class="card"><h3>${i === 0 ? '🏆 ' : ''}${esc(c.title)}</h3><p>${esc(c.description || '')}</p>
+      <label>Vídeo da raspagem <input type="file" accept="video/*" id="ch-video-${c.id}"></label>
+      <button onclick="sendChallenge(${c.id})">Enviar vídeo do desafio</button>
+      ${c.entries.map((e, j) => `<div class="card"><p>${j < 3 ? '<span class="trophy">🏆</span> ' : ''}<b>${esc(e.name)}</b> ${e.nickname ? `“${esc(e.nickname)}”` : ''} — ${e.oss_count} Oss</p>
+        ${e.video_data ? `<video src="${e.video_data}" controls></video>` : ''}
+        <button onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button></div>`).join('') || '<p class="muted">Ainda sem vídeos. Seja o primeiro!</p>'}
+      </div>`).join('');
+    if (me?.account.is_moderator) {
+      $('tab-moderation').hidden = false;
+      const q = await api('/api/moderation/queue');
+      $('mod-queue').innerHTML = q.queue.map(item => `
+        <div class="card"><p><b>${esc(item.name)}</b> — ${item.report_count} denúncia(s)</p>
+        ${item.photo_data ? `<img class="post-photo" src="${item.photo_data}">` : ''}
+        <p class="muted">${(item.reports || []).map(r => `${esc(r.reason)} (por ${esc(r.reporter || '?')})`).join(' · ')}</p>
+        <button onclick="modAction(${item.id}, 'hide')">Ocultar</button>
+        <button class="secondary" onclick="modAction(${item.id}, 'unhide')">Mostrar de novo</button>
+        <button onclick="modAction(${item.id}, 'remove')">Remover de vez</button></div>`).join('') || '<p class="muted">Nenhuma denúncia na fila.</p>';
+    }
+  } catch (e) { console.error(e); }
+}
+window.sendChallenge = async (cid) => {
+  const f = $('ch-video-' + cid)?.files?.[0]; if (!f) return alert('Escolha um vídeo.');
+  const data = await fileToDataUrl(f);
+  try { await api(`/api/challenges/${cid}/entries`, { method: 'POST', body: JSON.stringify({ video_data: data, title: f.name }) }); alert('Vídeo enviado!'); loadFeeds(); } catch (e) { alert(e.message); }
+};
+window.ossEntry = async (id, btn) => { try { const d = await api(`/api/challenge-entries/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
+window.modAction = async (id, action) => { try { await api(`/api/moderation/posts/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
+
+function showMain() {
+  $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
+  $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
+  loadFeeds();
+  if (me?.profile) { $('my-profile').innerHTML = `<div class="card"><h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)} · Faixa ${esc(me.profile.belt)} ${me.profile.belt_degree ? me.profile.belt_degree + 'º grau' : ''}</p><p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`; }
+}
+function showProfileForm() {
+  $('screen-auth').hidden = true; $('screen-main').hidden = true; $('screen-profile').hidden = false;
+  if (me?.profile) {
+    // A data de nascimento exata não é mostrada a outros atletas; aqui é o próprio dono do perfil.
+    $('pf-name').value = me.profile.name; $('pf-nickname').value = me.profile.nickname || '';
+  }
+}
+window.showProfileForm = showProfileForm;
+$('btn-edit-profile').onclick = showProfileForm;
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+  ['foryou', 'community', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
+  $('athlete-view').hidden = true;
+});
+$('btn-logout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} token = ''; localStorage.removeItem('bjjcomm_token'); me = null; location.reload(); };
+
+// Auth
+$('btn-register').onclick = async () => {
+  try {
+    const d = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: $('auth-email').value, password: $('auth-pass').value }) });
+    $('auth-msg').textContent = d.message; $('auth-msg').className = 'msg ok'; $('confirm-box').hidden = false;
+    if (d.test_code) $('inbox-msg').textContent = 'Código de teste (beta): ' + d.test_code;
+  } catch (e) { $('auth-msg').textContent = e.message; }
+};
+$('btn-login').onclick = async () => {
+  try {
+    const d = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: $('auth-email').value, password: $('auth-pass').value }) });
+    token = d.token; localStorage.setItem('bjjcomm_token', token);
+    me = await api('/api/me'); me.account.is_moderator = d.is_moderator;
+    if (!me.has_profile) { showProfileForm(); } else showMain();
+  } catch (e) {
+    $('auth-msg').textContent = e.message;
+    if (e.message.includes('Confirme')) $('confirm-box').hidden = false;
+  }
+};
+$('btn-confirm').onclick = async () => {
+  try {
+    const d = await api('/api/auth/confirm', { method: 'POST', body: JSON.stringify({ email: $('auth-email').value, code: $('confirm-code').value }) });
+    $('auth-msg').textContent = 'E-mail confirmado! Agora entre com sua senha.'; $('auth-msg').className = 'msg ok';
+    if (d.is_moderator) $('auth-msg').textContent += ' Você é moderador(a).';
+  } catch (e) { $('auth-msg').textContent = e.message; }
+};
+$('btn-inbox').onclick = async () => {
+  try { const d = await api(`/api/test-inbox?email=${encodeURIComponent($('auth-email').value)}`); $('inbox-msg').textContent = d.code ? `Código na caixa de teste: ${d.code}` : 'Nenhum código para esse e-mail.'; } catch (e) { $('inbox-msg').textContent = e.message; }
+};
+
+// Perfil
+$('pf-birthdate').onchange = () => { $('pf-category').textContent = 'Categoria IBJJF: ' + categoryFromBirthdate($('pf-birthdate').value); };
+$('pf-academy-search').oninput = e => renderAcademies(e.target.value);
+$('pf-academy').onchange = () => { $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...'; };
+$('pf-photo').onchange = async e => { const f = e.target.files[0]; if (!f) return; const d = await fileToDataUrl(f); $('pf-photo-preview').src = d; $('pf-photo-preview').hidden = false; $('pf-photo-preview').dataset.data = d; };
+$('btn-save-profile').onclick = async () => {
+  try {
+    const d = await api('/api/profile', { method: 'POST', body: JSON.stringify({
+      name: $('pf-name').value, nickname: $('pf-nickname').value, birthdate: $('pf-birthdate').value,
+      belt: $('pf-belt').value, belt_degree: $('pf-degree').value, academy: $('pf-academy').value,
+      academy_custom: $('pf-academy-custom').value, professor: $('pf-professor').value,
+      photo_data: $('pf-photo-preview').dataset.data || null }) });
+    $('profile-msg').textContent = 'Perfil salvo!'; $('profile-msg').className = 'msg ok';
+    me = await api('/api/me'); showMain();
+  } catch (e) { $('profile-msg').textContent = e.message; }
+};
+
+// Post
+function updatePostTotal() { $('post-total').textContent = `Total de rolas: ${($('post-rolls').value || 0) * ($('post-minroll').value || 0)} min`; }
+$('post-rolls').oninput = updatePostTotal; $('post-minroll').oninput = updatePostTotal; updatePostTotal();
+$('btn-post').onclick = async () => {
+  try {
+    const f = $('post-photo').files[0]; if (!f) return alert('Escolha a foto do treino.');
+    const photo = await fileToDataUrl(f);
+    await api('/api/posts', { method: 'POST', body: JSON.stringify({ photo_data: photo, note: $('post-note').value, rolls: $('post-rolls').value, minutes_per_roll: $('post-minroll').value, duration_minutes: $('post-duration').value, start_time: $('post-start').value, gi: $('post-gi').value }) });
+    $('post-msg').textContent = 'Treino postado!'; $('post-msg').className = 'msg ok'; loadFeeds();
+  } catch (e) { $('post-msg').textContent = e.message; }
+};
+$('btn-add-mod').onclick = async () => {
+  try { const d = await api('/api/moderation/add', { method: 'POST', body: JSON.stringify({ email: $('mod-email').value }) }); $('mod-msg').textContent = d.message; $('mod-msg').className = 'msg ok'; } catch (e) { $('mod-msg').textContent = e.message; }
+};
+
+// Init
+(async () => {
+  try { const d = await api('/api/academies'); academies = d.academies; } catch { academies = []; }
+  renderAcademies();
+  if (token) {
+    try { me = await api('/api/me'); if (!me.has_profile) showProfileForm(); else showMain(); } catch { token = ''; localStorage.removeItem('bjjcomm_token'); }
+  }
+})();

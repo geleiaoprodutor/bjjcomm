@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<title>BJJComm — Comunidade de Jiu-Jitsu</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <header><h1>BJJComm</h1><span id="who"></span><button id="btn-logout" class="link" hidden>Sair</button></header>
+
+  <!-- Auth -->
+  <section id="screen-auth" class="card">
+    <h2>Entrar no BJJComm</h2>
+    <p class="muted">Comunidade de Jiu-Jitsu. Cadastre-se com e-mail e senha.</p>
+    <input id="auth-email" type="email" placeholder="Seu e-mail" autocomplete="email">
+    <input id="auth-pass" type="password" placeholder="Senha (mín. 6 caracteres)" autocomplete="current-password">
+    <button id="btn-login">Entrar</button>
+    <button id="btn-register" class="secondary">Criar conta</button>
+    <div id="auth-msg" class="msg"></div>
+    <div id="confirm-box" hidden>
+      <h3>Confirme seu e-mail</h3>
+      <p class="muted">Digite o código de 6 dígitos.</p>
+      <input id="confirm-code" inputmode="numeric" placeholder="000000" maxlength="6">
+      <button id="btn-confirm">Confirmar código</button>
+      <button id="btn-inbox" class="secondary">Ver caixa de entrada de teste</button>
+      <div id="inbox-msg" class="msg"></div>
+    </div>
+  </section>
+
+  <!-- Perfil / cadastro do perfil -->
+  <section id="screen-profile" class="card" hidden>
+    <h2>Seu perfil</h2>
+    <p class="muted">Preencha seus dados. A idade define sua categoria IBJJF automaticamente.</p>
+    <label>Foto de perfil <input id="pf-photo" type="file" accept="image/*"></label>
+    <img id="pf-photo-preview" class="avatar-lg" hidden>
+    <input id="pf-name" placeholder="Nome completo">
+    <input id="pf-nickname" placeholder="Apelido (ex.: Geleia)">
+    <label>Data de nascimento <input id="pf-birthdate" type="date"></label>
+    <div id="pf-category" class="msg"></div>
+    <label>Faixa
+      <select id="pf-belt">
+        <option>Branca</option><option>Azul</option><option>Roxa</option><option>Marrom</option><option>Preta</option>
+      </select>
+    </label>
+    <label>Grau <input id="pf-degree" type="number" min="0" max="6" value="0"></label>
+    <label>Academia
+      <div class="search-box">🔍 <input id="pf-academy-search" placeholder="Pesquisar academia… (ex.: De La Riva)" autocomplete="off"></div>
+      <select id="pf-academy" size="6"></select>
+    </label>
+    <input id="pf-academy-custom" placeholder="Qual academia? (só se for Outra)" hidden>
+    <input id="pf-professor" placeholder="Nome do mestre / professor (obrigatório)">
+    <button id="btn-save-profile">Salvar perfil</button>
+    <div id="profile-msg" class="msg"></div>
+  </section>
+
+  <!-- App principal -->
+  <main id="screen-main" hidden>
+    <nav>
+      <button data-tab="foryou" class="active">For You</button>
+      <button data-tab="community">Comunidade</button>
+      <button data-tab="challenges">Desafios</button>
+      <button data-tab="moderation" id="tab-moderation" hidden>Moderação</button>
+      <button data-tab="profile">Perfil</button>
+    </nav>
+
+    <section id="tab-foryou">
+      <div class="card" id="monthly-card"><h3>Desafio mensal</h3><div id="monthly"></div></div>
+      <div class="card">
+        <h3>Postar treino</h3>
+        <p class="muted">Só foto do treino no For You. Vídeo só nos desafios da semana.</p>
+        <label>Foto do treino <input id="post-photo" type="file" accept="image/*"></label>
+        <div class="row">
+          <label>Rolas <input id="post-rolls" type="number" min="0" value="3"></label>
+          <label>Min. por rola <input id="post-minroll" type="number" min="1" value="6"></label>
+        </div>
+        <div id="post-total" class="msg"></div>
+        <div class="row">
+          <label>Duração (min) <input id="post-duration" type="number" min="1" value="60"></label>
+          <label>Início <input id="post-start" type="datetime-local"></label>
+        </div>
+        <label>Gi / No-Gi <select id="post-gi"><option>Gi</option><option>No-Gi</option></select></label>
+        <input id="post-note" placeholder="Como foi o treino?">
+        <button id="btn-post">Postar treino</button>
+        <div id="post-msg" class="msg"></div>
+      </div>
+      <div id="feed-foryou"></div>
+    </section>
+
+    <section id="tab-community" hidden>
+      <h3 id="community-title">Comunidade</h3>
+      <p class="muted">Todo mundo da sua academia, no Brasil e no mundo.</p>
+      <div id="feed-community"></div>
+    </section>
+
+    <section id="tab-challenges" hidden>
+      <div id="challenges-list"></div>
+    </section>
+
+    <section id="tab-moderation" hidden>
+      <div class="card">
+        <h3>Adicionar moderador</h3>
+        <input id="mod-email" type="email" placeholder="E-mail do moderador (ex.: Michelleoa@live.com)">
+        <button id="btn-add-mod">Adicionar moderador</button>
+        <div id="mod-msg" class="msg"></div>
+      </div>
+      <div id="mod-queue"></div>
+    </section>
+
+    <section id="tab-profile" hidden>
+      <div id="my-profile"></div>
+      <button id="btn-edit-profile" class="secondary">Editar meu perfil</button>
+    </section>
+
+    <section id="athlete-view" class="card" hidden>
+      <button id="btn-back-feed" class="secondary">← Voltar</button>
+      <div id="athlete-detail"></div>
+      <div id="athlete-posts"></div>
+    </section>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
