@@ -990,7 +990,6 @@ app.get('/api/group-challenges', auth, async (req, res) => {
     res.json({ challenges: out });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-
 app.post('/api/group-challenges/:id/join', auth, async (req, res) => {
   try {
     const c = await pool.query('SELECT id FROM group_challenges WHERE id=$1', [req.params.id]);
@@ -1060,7 +1059,7 @@ app.get('/api/academies/map', auth, async (req, res) => {
                 COUNT(*)::int AS members
          FROM profiles pr
          WHERE pr.state IS NOT NULL AND pr.city IS NOT NULL
-         GROUP BY pr.state, pr.city, academy
+         GROUP BY pr.state, pr.city, pr.academy, pr.academy_custom
        ) t WHERE t.academy IS NOT NULL
        ORDER BY state ASC, city ASC, members DESC`);
     res.json({ academies: r.rows });
