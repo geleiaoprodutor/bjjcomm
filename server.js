@@ -14,7 +14,12 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && process.env.DATABASE_URL.includes('railway') ? { rejectUnauthorized: false } : undefined });
-const SESSION_SECRET = process.env.SESSION_SECRET || 'bjjcomm-dev-secret-troque-em-producao'; process.on('unhandledRejection', (err) => { console.error('Erro não tratado:', err); }); /* Um erro numa rota não pode derrubar o app inteiro: registra o erro e o processo continua no ar (antes, um erro de SQL numa rota fazia o Node cair e entrar em loop de reinício, deixando o app fora do ar para todos). */
+const SESSION_SECRET = process.env.SESSION_SECRET || 'bjjcomm-dev-secret-troque-em-producao';
+
+// Um erro numa rota não pode derrubar o app inteiro: registra o erro e o
+// processo continua no ar (antes, um erro de SQL numa rota fazia o Node
+// cair e entrar em loop de reinício, deixando o app fora do ar para todos).
+process.on('unhandledRejection', (err) => { console.error('Erro não tratado:', err); });
 
 // ---------- utilidades ----------
 const ACADEMIES = [
@@ -30,6 +35,7 @@ const ACADEMIES = [
   'Sobral Jiu-Jitsu','Team Ivan Lima','Team Salles BJJ'
 ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 const REPORT_REASONS = ['conteúdo impróprio/nudez','besteira/fora do tema','propaganda/divulgação','spam','outro'];
+const EVENT_TYPES = ['aulão','seminário','graduação','open mat','competição interna'];
 const MONTHLY_ROLL_TARGET = 36;
 
 function hashPassword(pw) {
@@ -60,6 +66,19 @@ function categoryFromAge(age) {
   if (age <= 55) return 'Master 5';
   return 'Master 6';
 }
+// Desloca uma data 'YYYY-MM-DD' (uma segunda-feira) em N semanas.
+function shiftWeek(isoDate, weeks) {
+  const d = new Date(isoDate + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + weeks * 7);
+  return d.toISOString().slice(0, 10);
+}
+// 'YYYY-MM-DD' -> 'DD/MM/AAAA'.
+function brDate(iso) { const p = String(iso).split('-'); return `${p[2]}/${p[1]}/${p[0]}`; }
+// Academia de exibição: o nome que aparece no perfil (o campo personalizado quando é "Outra academia...").
+function displayAcademy(profile) {
+  if (!profile) return null;
+  return profile.academy === 'Outra academia...' ? (profile.academy_custom || 'Outra') : profile.academy;
+}
 function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 async function initDb() {
   const schemaPath = path.join(__dirname, 'schema.sql');
@@ -69,6 +88,8 @@ async function initDb() {
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS country TEXT`);
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS state TEXT`);
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS city TEXT`);
+  // Selo de professor verificado: o moderador marca quem é professor de verdade.
+  await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE`);
   // Troféus: posts de troféu (com vídeo do desafio, quando houver) e fim da semana do desafio.
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS video_data TEXT`);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'training'`);
@@ -120,6 +141,59 @@ async function initDb() {
     status TEXT NOT NULL DEFAULT 'pending',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  // Meta semanal (horas, rolas ou dias de treino na semana, segunda a domingo).
+  await pool.query(`CREATE TABLE IF NOT EXISTS weekly_goals (
+    id SERIAL PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    week_start DATE NOT NULL,
+    type TEXT NOT NULL, -- 'hours' | 'rolls' | 'days'
+    target INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (account_id, week_start)
+  )`);
+  // Controle de envio do resumo semanal por e-mail (1 por usuário por semana).
+  await pool.query(`CREATE TABLE IF NOT EXISTS weekly_summary_emails (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    week_start DATE NOT NULL,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (account_id, week_start)
+  )`);
+  // Eventos da academia (aulão, seminário, graduação, open mat, competição interna) e RSVPs.
+  await pool.query(`CREATE TABLE IF NOT EXISTS events (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    type TEXT NOT NULL, -- 'aulão' | 'seminário' | 'graduação' | 'open mat' | 'competição interna'
+    event_date TIMESTAMPTZ NOT NULL,
+    location TEXT,
+    description TEXT,
+    max_spots INTEGER,
+    created_by INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    academy TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS event_rsvps (
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (event_id, account_id)
+  )`);
+  // Desafios em grupo do mês (meta coletiva de horas ou rolas) e membros.
+  await pool.query(`CREATE TABLE IF NOT EXISTS group_challenges (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    target_type TEXT NOT NULL, -- 'hours' | 'rolls'
+    target_value INTEGER NOT NULL,
+    period_year INTEGER NOT NULL,
+    period_month INTEGER NOT NULL,
+    created_by INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS group_challenge_members (
+    challenge_id INTEGER NOT NULL REFERENCES group_challenges(id) ON DELETE CASCADE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (challenge_id, account_id)
+  )`);
 }
 const MONTH_NAMES_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 // Troféus: roda quando alguém abre o app (sem serviço externo de agenda).
@@ -166,23 +240,22 @@ async function checkTrophies(accountId) {
          SELECT $1, 'monthly', $2, $3
          WHERE NOT EXISTS (SELECT 1 FROM trophies WHERE account_id = $1 AND kind = 'monthly' AND year = $2 AND month = $3)`,
         [accountId, mc.rows[0].year, mc.rows[0].month]);
-    }  
+    }
   }
   // Troféu do desafio mensal de rolas (36 rolas de 6 min no mês): antes só o
   // desafio de 12h ganhava troféu; quem completava as rolas não ganhava nada.
   const rolls = await pool.query(
     `SELECT COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS r,
             EXTRACT(YEAR FROM NOW())::int AS y, EXTRACT(MONTH FROM NOW())::int AS m
-            FROM posts WHERE account_id = $1 AND status = 'active'`, [accountId]);
+     FROM posts WHERE account_id = $1 AND status = 'active'`, [accountId]);
   if (rolls.rows[0].r >= MONTHLY_ROLL_TARGET) {
     await pool.query(
       `INSERT INTO trophies (account_id, kind, year, month)
        SELECT $1, 'rolls', $2, $3
        WHERE NOT EXISTS (SELECT 1 FROM trophies WHERE account_id = $1 AND kind = 'rolls' AND year = $2 AND month = $3)`,
-    [accountId, rolls.rows[0].y, rolls.rows[0].m]);
+      [accountId, rolls.rows[0].y, rolls.rows[0].m]);
   }
 }
-
 async function auth(req, res, next) {
   const token = String(req.headers.authorization || '').replace(/^Bearer /i, '');
   if (!token) return res.status(401).json({ error: 'Entre na sua conta para continuar.' });
@@ -205,7 +278,8 @@ function publicProfileRow(p) {
     age, category: categoryFromAge(age), belt: p.belt, belt_degree: p.belt_degree,
     academy: p.academy === 'Outra academia...' ? (p.academy_custom || 'Outra') : p.academy,
     professor: p.professor, photo_data: p.photo_data,
-    bio: p.bio, country: p.country, state: p.state, city: p.city
+    bio: p.bio, country: p.country, state: p.state, city: p.city,
+    verified: !!p.verified
   };
 }
 async function statsFor(accountId) {
@@ -221,15 +295,60 @@ async function statsFor(accountId) {
        SELECT id FROM (SELECT id, RANK() OVER (PARTITION BY challenge_id ORDER BY (SELECT COUNT(*) FROM entry_likes l WHERE l.entry_id = challenge_entries.id) DESC) AS rk FROM challenge_entries) t WHERE rk <= 3
      )`, [accountId]).catch(() => ({ rows: [{ seals: 0 }] }));
   const trophies = await pool.query('SELECT COUNT(*)::int AS n FROM trophies WHERE account_id = $1', [accountId]);
-  return { trainings: r.rows[0].trainings, mat_minutes: r.rows[0].mat_minutes, rolls_month: r.rows[0].rolls_month, seals: seals.rows[0].seals || 0, trophies: trophies.rows[0].n };
+  // Streak: semanas consecutivas com pelo menos 1 treino, contando para trás
+  // a partir da semana atual se ela já tem treino, senão da semana passada.
+  // As segundas vêm como texto 'YYYY-MM-DD' para não depender de fuso horário.
+  const weeks = await pool.query(
+    `SELECT DISTINCT to_char(date_trunc('week', created_at), 'YYYY-MM-DD') AS week_start
+     FROM posts WHERE account_id = $1 AND status = 'active' AND kind = 'training'
+     ORDER BY week_start DESC`, [accountId]);
+  const thisMonday = (await pool.query(
+    `SELECT to_char(date_trunc('week', NOW()), 'YYYY-MM-DD') AS monday`)).rows[0].monday;
+  const trainedWeeks = new Set(weeks.rows.map(r => r.week_start));
+  let monday = thisMonday;
+  if (!trainedWeeks.has(monday)) monday = shiftWeek(monday, -1);
+  let streakWeeks = 0;
+  while (trainedWeeks.has(monday)) { streakWeeks++; monday = shiftWeek(monday, -1); }
+  return { trainings: r.rows[0].trainings, mat_minutes: r.rows[0].mat_minutes, rolls_month: r.rows[0].rolls_month, seals: seals.rows[0].seals || 0, trophies: trophies.rows[0].n, streak_weeks: streakWeeks };
+}
+// Semana = segunda a domingo (o Postgres date_trunc('week', ...) começa na segunda).
+// Totais de treino de uma semana: horas (1 casa decimal), rolas e dias com treino.
+// weekExpr é a expressão SQL da semana (ex.: date_trunc('week', NOW())).
+async function weekStats(accountId, weekExpr) {
+  const r = await pool.query(
+    `SELECT COALESCE(SUM(duration_minutes),0)::float / 60 AS hours,
+            COALESCE(SUM(rolls),0)::int AS rolls,
+            COUNT(DISTINCT DATE(created_at))::int AS days
+     FROM posts
+     WHERE account_id = $1 AND status = 'active' AND kind = 'training'
+       AND date_trunc('week', created_at) = ${weekExpr}`,
+    [accountId]);
+  const row = r.rows[0];
+  return { hours: Math.round(row.hours * 10) / 10, rolls: row.rolls, days: row.days };
+}
+// Totais de treino de cada membro da academia numa semana (horas e rolas).
+// weekExpr é a expressão SQL da semana. Inclui quem não treinou (0h / 0 rolas).
+async function academyWeekTotals(academy, academyCustom, weekExpr) {
+  const r = await pool.query(
+    `SELECT pr.account_id, pr.name, pr.nickname, pr.photo_data,
+            COALESCE(SUM(p.duration_minutes),0)::float / 60 AS hours,
+            COALESCE(SUM(p.rolls),0)::int AS rolls
+     FROM profiles pr
+     LEFT JOIN posts p ON p.account_id = pr.account_id
+       AND p.status = 'active' AND p.kind = 'training'
+       AND date_trunc('week', p.created_at) = ${weekExpr}
+     WHERE (pr.academy = $1 OR (pr.academy = 'Outra academia...' AND pr.academy_custom = $2))
+     GROUP BY pr.account_id, pr.name, pr.nickname, pr.photo_data`,
+    [academy, academyCustom]);
+  return r.rows.map(row => ({ account_id: row.account_id, name: row.name, nickname: row.nickname, photo_data: row.photo_data, hours: Math.round(row.hours * 10) / 10, rolls: row.rolls }));
 }
 async function postsWithMeta(accountId, whereSql, params) {
   const r = await pool.query(
-    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.video_data, p.kind, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data,
+    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.video_data, p.kind, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data, pr.verified,
             (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id = p.id) AS oss_count,
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me,
             (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count,
-            (EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id) OR p.account_id = $1) AS can_comment, 
+            (EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id) OR p.account_id = $1) AS can_comment,
             (EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followed_id = p.account_id)) AS following
      FROM posts p JOIN profiles pr ON pr.account_id = p.account_id
      WHERE p.status = 'active' ${whereSql}
@@ -244,17 +363,20 @@ async function postsWithMeta(accountId, whereSql, params) {
     athlete: publicProfileRow(row)
   }));
 }
-async function sendEmailCode(email, code) {
-  // Sem RESEND_API_KEY: NÃO inventa entrega — o código vai para a caixa de teste no app.
+async function sendEmail(to, subject, text) {
+  // Sem RESEND_API_KEY: NÃO inventa entrega.
   if (!process.env.RESEND_API_KEY) return { delivered: false, test_inbox: true };
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.RESEND_FROM || 'noreply@bjjcomm.com.br', to: email, subject: 'Seu código BJJComm', text: `Seu código de confirmação BJJComm é: ${code}` })
+      body: JSON.stringify({ from: process.env.RESEND_FROM || 'noreply@bjjcomm.com.br', to, subject, text })
     });
     return { delivered: res.ok, test_inbox: !res.ok };
   } catch { return { delivered: false, test_inbox: true }; }
+}
+async function sendEmailCode(email, code) {
+  return sendEmail(email, 'Seu código BJJComm', `Seu código de confirmação BJJComm é: ${code}`);
 }
 
 // ---------- rotas públicas ----------
@@ -472,7 +594,7 @@ app.get('/api/feed/community', auth, async (req, res) => {
   // academia, para captar Oss — o Oss dado aqui é o mesmo do Desafios
   // (mesmo vídeo, mesma contagem, vale para o Troféu da Comunidade).
   const en = await pool.query(
-    `SELECT e.*, c.title AS challenge_title, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data, pr.bio, pr.country, pr.state, pr.city,
+    `SELECT e.*, c.title AS challenge_title, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data, pr.verified, pr.bio, pr.country, pr.state, pr.city,
             (SELECT COUNT(*)::int FROM entry_likes l WHERE l.entry_id = e.id) AS oss_count,
             EXISTS(SELECT 1 FROM entry_likes l WHERE l.entry_id = e.id AND l.account_id = $1) AS oss_by_me
      FROM challenge_entries e
@@ -487,6 +609,87 @@ app.get('/api/feed/community', auth, async (req, res) => {
     oss_count: row.oss_count, oss_by_me: row.oss_by_me, athlete: publicProfileRow(row)
   }));
   res.json({ posts, entries, member_count: mc.rows[0].n, academy: academyName });
+});
+
+// ---------- ranking semanal da academia e eventos ----------
+// Ranking da semana atual (segunda a domingo) entre os membros da academia.
+app.get('/api/community/weekly-ranking', auth, async (req, res) => {
+  try {
+    const wk = (await pool.query(`SELECT to_char(date_trunc('week', NOW()), 'YYYY-MM-DD') AS week_start`)).rows[0];
+    const me = await pool.query('SELECT academy, academy_custom FROM profiles WHERE account_id=$1', [req.user.id]);
+    if (!me.rows.length) {
+      return res.json({ week_start: wk.week_start, by_hours: [], by_rolls: [], my_position_hours: null, my_position_rolls: null, my_hours: 0, my_rolls: 0 });
+    }
+    const totals = await academyWeekTotals(me.rows[0].academy, me.rows[0].academy_custom, `date_trunc('week', NOW())`);
+    const trained = totals.filter(t => t.hours > 0 || t.rolls > 0);
+    const byHours = [...trained].sort((a, b) => b.hours - a.hours || b.rolls - a.rolls || String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    const byRolls = [...trained].sort((a, b) => b.rolls - a.rolls || b.hours - a.hours || String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    const meRow = totals.find(t => String(t.account_id) === String(req.user.id));
+    const myHours = meRow ? meRow.hours : 0;
+    const myRolls = meRow ? meRow.rolls : 0;
+    const posHours = myHours > 0 ? byHours.findIndex(t => String(t.account_id) === String(req.user.id)) + 1 : 0;
+    const posRolls = myRolls > 0 ? byRolls.findIndex(t => String(t.account_id) === String(req.user.id)) + 1 : 0;
+    res.json({ week_start: wk.week_start,
+      by_hours: byHours.slice(0, 10), by_rolls: byRolls.slice(0, 10),
+      my_position_hours: posHours || null, my_position_rolls: posRolls || null,
+      my_hours: myHours, my_rolls: myRolls });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Próximos eventos da academia do usuário (com vagas e se ele confirmou presença).
+app.get('/api/community/events', auth, async (req, res) => {
+  try {
+    const me = await pool.query('SELECT academy, academy_custom FROM profiles WHERE account_id=$1', [req.user.id]);
+    if (!me.rows.length) return res.json({ events: [] });
+    const r = await pool.query(
+      `SELECT e.*, (SELECT COUNT(*)::int FROM event_rsvps x WHERE x.event_id = e.id) AS rsvp_count,
+              EXISTS(SELECT 1 FROM event_rsvps x WHERE x.event_id = e.id AND x.account_id = $2) AS rsvp_by_me
+       FROM events e WHERE e.academy = $1 AND e.event_date >= NOW() ORDER BY e.event_date ASC`,
+      [displayAcademy(me.rows[0]), req.user.id]);
+    res.json({ events: r.rows.map(e => ({ id: e.id, title: e.title, type: e.type, event_date: e.event_date,
+      location: e.location, description: e.description, max_spots: e.max_spots, academy: e.academy,
+      created_by: e.created_by, created_at: e.created_at,
+      rsvp_count: e.rsvp_count, spots_left: e.max_spots == null ? null : Math.max(0, e.max_spots - e.rsvp_count),
+      rsvp_by_me: e.rsvp_by_me })) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Criar evento da academia (só moderador; o evento é da academia dele).
+app.post('/api/community/events', auth, requireModerator, async (req, res) => {
+  try {
+    const { title, type, event_date, location, description, max_spots } = req.body;
+    if (!title || !String(title).trim()) return res.status(400).json({ error: 'Informe o título do evento.' });
+    if (!EVENT_TYPES.includes(type)) return res.status(400).json({ error: 'Tipo de evento inválido.', types: EVENT_TYPES });
+    const when = new Date(event_date);
+    if (isNaN(when.getTime()) || when <= new Date()) return res.status(400).json({ error: 'Informe uma data futura para o evento.' });
+    const me = await pool.query('SELECT academy, academy_custom FROM profiles WHERE account_id=$1', [req.user.id]);
+    if (!me.rows.length) return res.status(400).json({ error: 'Complete seu perfil antes de criar um evento.' });
+    const spots = max_spots == null || max_spots === '' ? null : parseInt(max_spots, 10);
+    if (spots !== null && (!Number.isInteger(spots) || spots < 1)) return res.status(400).json({ error: 'Número de vagas inválido.' });
+    const r = await pool.query(
+      'INSERT INTO events (title, type, event_date, location, description, max_spots, created_by, academy) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+      [String(title).trim(), type, when.toISOString(), location || null, description || null, spots, req.user.id, displayAcademy(me.rows[0])]);
+    res.json({ ok: true, id: r.rows[0].id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Confirmar / cancelar presença num evento (toggle; respeita o limite de vagas).
+app.post('/api/community/events/:id/rsvp', auth, async (req, res) => {
+  try {
+    const ev = await pool.query('SELECT id, max_spots FROM events WHERE id=$1', [req.params.id]);
+    if (!ev.rows.length) return res.status(404).json({ error: 'Evento não encontrado.' });
+    const has = await pool.query('SELECT 1 FROM event_rsvps WHERE event_id=$1 AND account_id=$2', [req.params.id, req.user.id]);
+    if (has.rows.length) {
+      await pool.query('DELETE FROM event_rsvps WHERE event_id=$1 AND account_id=$2', [req.params.id, req.user.id]);
+      return res.json({ ok: true, rsvp: false });
+    }
+    if (ev.rows[0].max_spots != null) {
+      const n = await pool.query('SELECT COUNT(*)::int AS n FROM event_rsvps WHERE event_id=$1', [req.params.id]);
+      if (n.rows[0].n >= ev.rows[0].max_spots) return res.status(400).json({ error: 'Vagas esgotadas.' });
+    }
+    await pool.query('INSERT INTO event_rsvps (event_id, account_id) VALUES ($1,$2)', [req.params.id, req.user.id]);
+    res.json({ ok: true, rsvp: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/posts/:id/oss', auth, async (req, res) => {
@@ -559,6 +762,97 @@ app.delete('/api/posts/:id', auth, async (req, res) => {
 app.get('/api/challenge/monthly', auth, async (req, res) => {
   const s = await statsFor(req.user.id);
   res.json({ target_rolls: MONTHLY_ROLL_TARGET, minutes_per_roll: 6, rolls: s.rolls_month, minutes: s.rolls_month * 6, progress: Math.min(1, s.rolls_month / MONTHLY_ROLL_TARGET), trainings: s.trainings, mat_minutes: s.mat_minutes, seals: s.seals });
+});
+
+// ---------- meta semanal, streak e resumo semanal ----------
+// Meta da semana atual (segunda a domingo) com o progresso até agora.
+app.get('/api/weekly-goal', auth, async (req, res) => {
+  try {
+    const g = await pool.query(
+      `SELECT id, type, target, to_char(week_start, 'YYYY-MM-DD') AS week_start FROM weekly_goals
+       WHERE account_id = $1 AND week_start = date_trunc('week', NOW())::date`,
+      [req.user.id]);
+    if (!g.rows.length) return res.json({ goal: null, progress: { current: 0, target: null, progress: 0 } });
+    const goal = g.rows[0];
+    const stats = await weekStats(req.user.id, `date_trunc('week', NOW())`);
+    const current = goal.type === 'hours' ? stats.hours : goal.type === 'rolls' ? stats.rolls : stats.days;
+    res.json({ goal: { id: goal.id, type: goal.type, target: goal.target, week_start: goal.week_start },
+      progress: { current, target: goal.target, progress: Math.min(1, current / goal.target) } });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Criar ou trocar a meta da semana atual (só vale 1 meta por semana).
+app.post('/api/weekly-goal', auth, async (req, res) => {
+  try {
+    const { type, target } = req.body;
+    const limits = { hours: 40, rolls: 200, days: 7 };
+    if (!limits[type]) return res.status(400).json({ error: 'Tipo de meta inválido (horas, rolas ou dias).' });
+    const t = parseInt(target, 10);
+    if (!Number.isInteger(t) || t < 1 || t > limits[type])
+      return res.status(400).json({ error: `Meta inválida: escolha de 1 a ${limits[type]} ${type === 'hours' ? 'horas' : type === 'rolls' ? 'rolas' : 'dias'} por semana.` });
+    const r = await pool.query(
+      `INSERT INTO weekly_goals (account_id, week_start, type, target)
+       VALUES ($1, date_trunc('week', NOW())::date, $2, $3)
+       ON CONFLICT (account_id, week_start) DO UPDATE SET type = EXCLUDED.type, target = EXCLUDED.target
+       RETURNING id, type, target, to_char(week_start, 'YYYY-MM-DD') AS week_start`,
+      [req.user.id, type, t]);
+    res.json({ ok: true, goal: r.rows[0] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Resumo da ÚLTIMA semana completa (segunda a domingo): horas, rolas, Oss
+// recebidos e posição no ranking da academia. Na primeira vez que o usuário
+// abre o resumo da semana, o mesmo resumo vai por e-mail (1 vez por semana).
+app.get('/api/weekly-summary', auth, async (req, res) => {
+  try {
+    const wk = (await pool.query(
+      `SELECT to_char(date_trunc('week', NOW() - INTERVAL '1 week'), 'YYYY-MM-DD') AS week_start,
+              to_char(date_trunc('week', NOW() - INTERVAL '1 week') + INTERVAL '6 days', 'YYYY-MM-DD') AS week_end`)).rows[0];
+    const lastWeek = `date_trunc('week', NOW() - INTERVAL '1 week')`;
+    const stats = await weekStats(req.user.id, lastWeek);
+    const oss = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM post_likes l
+       JOIN posts p ON p.id = l.post_id
+       WHERE p.account_id = $1 AND p.status = 'active'
+         AND date_trunc('week', p.created_at) = ${lastWeek}`,
+      [req.user.id]);
+    let rankPosition = null, academyMembers = 0;
+    const me = await pool.query('SELECT academy, academy_custom FROM profiles WHERE account_id=$1', [req.user.id]);
+    if (me.rows.length) {
+      const totals = await academyWeekTotals(me.rows[0].academy, me.rows[0].academy_custom, lastWeek);
+      academyMembers = totals.length;
+      const ranked = totals.filter(t => t.hours > 0)
+        .sort((a, b) => b.hours - a.hours || b.rolls - a.rolls || String(a.name).localeCompare(String(b.name), 'pt-BR'));
+      const idx = ranked.findIndex(t => String(t.account_id) === String(req.user.id));
+      rankPosition = idx >= 0 ? idx + 1 : null;
+    }
+    const summary = { week_start: wk.week_start, week_end: wk.week_end, hours: stats.hours, rolls: stats.rolls,
+      oss_received: oss.rows[0].n, rank_position: rankPosition, academy_members: academyMembers };
+    // E-mail do resumo (preguiçoso, best-effort): envia 1 vez por semana e
+    // NUNCA quebra a resposta se o envio falhar. Sem RESEND_API_KEY, não envia.
+    try {
+      if (process.env.RESEND_API_KEY) {
+        const already = await pool.query(
+          'SELECT 1 FROM weekly_summary_emails WHERE account_id = $1 AND week_start = $2',
+          [req.user.id, wk.week_start]);
+        if (!already.rows.length) {
+          const rankText = rankPosition ? `#${rankPosition} no ranking da sua academia (de ${academyMembers} atletas)` : 'você não treinou nessa semana';
+          const text = `Oss! 🥋 Seu resumo da semana no BJJComm (${brDate(wk.week_start)} a ${brDate(wk.week_end)}):\n\n` +
+            `• Horas de treino: ${stats.hours}h\n` +
+            `• Rolas: ${stats.rolls}\n` +
+            `• Oss recebidos: ${oss.rows[0].n}\n` +
+            `• Posição no ranking da academia: ${rankText}\n\n` +
+            `Bora treinar essa semana! Oss!`;
+          const sent = await sendEmail(req.user.email, 'Seu resumo da semana no BJJComm', text);
+          if (sent.delivered) {
+            await pool.query('INSERT INTO weekly_summary_emails (account_id, week_start) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+              [req.user.id, wk.week_start]);
+          }
+        }
+      }
+    } catch (e) { console.error('Resumo semanal: não foi possível enviar o e-mail:', e.message); }
+    res.json(summary);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ---------- desafios semanais ----------
@@ -641,6 +935,138 @@ app.post('/api/trophies/:id/dismiss', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- desafios em grupo, ranking global e mapa de academias ----------
+// Criar um desafio em grupo para o mês atual (o criador já entra como membro).
+app.post('/api/group-challenges', auth, async (req, res) => {
+  try {
+    const { title, target_type, target_value } = req.body;
+    if (!title || !String(title).trim()) return res.status(400).json({ error: 'Informe o título do desafio.' });
+    const limits = { hours: 500, rolls: 5000 };
+    if (!limits[target_type]) return res.status(400).json({ error: 'Tipo de meta inválido (horas ou rolas).' });
+    const value = parseInt(target_value, 10);
+    if (!Number.isInteger(value) || value < 1 || value > limits[target_type])
+      return res.status(400).json({ error: `Meta inválida: escolha de 1 a ${limits[target_type]} ${target_type === 'hours' ? 'horas' : 'rolas'}.` });
+    const r = await pool.query(
+      `INSERT INTO group_challenges (title, target_type, target_value, period_year, period_month, created_by)
+       VALUES ($1, $2, $3, EXTRACT(YEAR FROM NOW())::int, EXTRACT(MONTH FROM NOW())::int, $4) RETURNING id`,
+      [String(title).trim(), target_type, value, req.user.id]);
+    await pool.query('INSERT INTO group_challenge_members (challenge_id, account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+      [r.rows[0].id, req.user.id]);
+    res.json({ ok: true, id: r.rows[0].id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Desafios em grupo do mês atual, com o total somado dos membros no mês.
+app.get('/api/group-challenges', auth, async (req, res) => {
+  try {
+    const ch = await pool.query(
+      `SELECT gc.*,
+              (SELECT COUNT(*)::int FROM group_challenge_members m WHERE m.challenge_id = gc.id) AS members_count,
+              EXISTS(SELECT 1 FROM group_challenge_members m WHERE m.challenge_id = gc.id AND m.account_id = $1) AS joined_by_me
+       FROM group_challenges gc
+       WHERE gc.period_year = EXTRACT(YEAR FROM NOW())::int AND gc.period_month = EXTRACT(MONTH FROM NOW())::int
+       ORDER BY gc.created_at DESC`,
+      [req.user.id]);
+    const out = [];
+    for (const c of ch.rows) {
+      const totals = await pool.query(
+        `SELECT COALESCE(SUM(p.duration_minutes),0)::float / 60 AS hours,
+                COALESCE(SUM(p.rolls),0)::int AS rolls
+         FROM posts p
+         WHERE p.account_id IN (SELECT account_id FROM group_challenge_members WHERE challenge_id = $1)
+           AND p.status = 'active' AND p.kind = 'training'
+           AND date_trunc('month', p.created_at) = date_trunc('month', NOW())`,
+        [c.id]);
+      const members = await pool.query(
+        `SELECT pr.account_id, pr.name, pr.nickname FROM group_challenge_members m
+         JOIN profiles pr ON pr.account_id = m.account_id
+         WHERE m.challenge_id = $1 ORDER BY m.created_at ASC LIMIT 20`,
+        [c.id]);
+      const total = c.target_type === 'hours' ? Math.round(totals.rows[0].hours * 10) / 10 : totals.rows[0].rolls;
+      out.push({ id: c.id, title: c.title, target_type: c.target_type, target_value: c.target_value,
+        members_count: c.members_count, total, progress: Math.min(1, total / c.target_value),
+        joined_by_me: c.joined_by_me, members: members.rows });
+    }
+    res.json({ challenges: out });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/group-challenges/:id/join', auth, async (req, res) => {
+  try {
+    const c = await pool.query('SELECT id FROM group_challenges WHERE id=$1', [req.params.id]);
+    if (!c.rows.length) return res.status(404).json({ error: 'Desafio não encontrado.' });
+    await pool.query('INSERT INTO group_challenge_members (challenge_id, account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+      [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/group-challenges/:id/leave', auth, async (req, res) => {
+  try {
+    const c = await pool.query('SELECT id FROM group_challenges WHERE id=$1', [req.params.id]);
+    if (!c.rows.length) return res.status(404).json({ error: 'Desafio não encontrado.' });
+    await pool.query('DELETE FROM group_challenge_members WHERE challenge_id=$1 AND account_id=$2',
+      [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Ranking global do mês atual por rolas, com filtro opcional por faixa e categoria.
+// A categoria é calculada da data de nascimento com o mesmo mapeamento do
+// categoryFromAge (Juvenil até 17, Adulto 18-29, Master 1 30-35, Master 2 36-40,
+// Master 3 41-45, Master 4 46-50, Master 5 51-55, Master 6 56+).
+app.get('/api/rankings/global', auth, async (req, res) => {
+  try {
+    const belt = req.query.belt ? String(req.query.belt) : null;
+    const category = req.query.category ? String(req.query.category) : null;
+    const r = await pool.query(
+      `SELECT account_id, name, nickname, photo_data, belt, belt_degree, category, academy, rolls FROM (
+         SELECT pr.account_id, pr.name, pr.nickname, pr.photo_data, pr.belt, pr.belt_degree,
+                CASE
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 17 THEN 'Juvenil'
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 29 THEN 'Adulto'
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 35 THEN 'Master 1'
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 40 THEN 'Master 2'
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 45 THEN 'Master 3'
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 50 THEN 'Master 4'
+                  WHEN EXTRACT(YEAR FROM AGE(pr.birthdate)) <= 55 THEN 'Master 5'
+                  ELSE 'Master 6'
+                END AS category,
+                CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END AS academy,
+                COALESCE(SUM(p.rolls),0)::int AS rolls
+         FROM profiles pr
+         JOIN posts p ON p.account_id = pr.account_id
+           AND p.status = 'active' AND p.kind = 'training'
+           AND date_trunc('month', p.created_at) = date_trunc('month', NOW())
+         WHERE ($1::text IS NULL OR pr.belt = $1)
+         GROUP BY pr.account_id, pr.name, pr.nickname, pr.photo_data, pr.belt, pr.belt_degree, pr.birthdate, pr.academy, pr.academy_custom
+       ) t
+       WHERE ($2::text IS NULL OR t.category = $2) AND t.rolls > 0
+       ORDER BY t.rolls DESC, t.name ASC
+       LIMIT 10`,
+      [belt, category]);
+    res.json({ ranking: r.rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Mapa de academias (v1, sem geocodificação e sem mapa interativo): agrupa os
+// atletas por estado, cidade e academia, com a contagem de membros de cada uma.
+// Quando houver geocodificação, esta rota passa a devolver coordenadas.
+app.get('/api/academies/map', auth, async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT state, city, academy, members FROM (
+         SELECT pr.state, pr.city,
+                CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END AS academy,
+                COUNT(*)::int AS members
+         FROM profiles pr
+         WHERE pr.state IS NOT NULL AND pr.city IS NOT NULL
+         GROUP BY pr.state, pr.city, academy
+       ) t WHERE t.academy IS NOT NULL
+       ORDER BY state ASC, city ASC, members DESC`);
+    res.json({ academies: r.rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ---------- denúncias e moderação ----------
 app.post('/api/posts/:id/report', auth, async (req, res) => {
   const { reason, details } = req.body;
@@ -679,6 +1105,15 @@ app.post('/api/moderation/add', auth, requireModerator, async (req, res) => {
     return res.json({ ok: true, message: 'E-mail anotado como moderador pendente. Quando essa pessoa criar a conta com esse e-mail, ela já vira moderadora.' });
   }
   res.json({ ok: true, message: `${em} agora é moderador(a).` });
+});
+// Selo de professor verificado: o moderador marca (ou desmarca) o atleta.
+app.post('/api/moderation/athletes/:id/verify', auth, requireModerator, async (req, res) => {
+  try {
+    const verified = req.body.verified === true;
+    const r = await pool.query('UPDATE profiles SET verified = $1 WHERE account_id = $2 RETURNING verified', [verified, req.params.id]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Atleta não encontrado.' });
+    res.json({ ok: true, verified: r.rows[0].verified });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/moderation/posts/:id/hide', auth, requireModerator, async (req, res) => {
   await pool.query("UPDATE posts SET status='hidden' WHERE id=$1", [req.params.id]); res.json({ ok: true });
