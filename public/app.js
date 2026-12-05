@@ -229,19 +229,23 @@ function uniqPosts(list) { const seen = new Set(); return (list || []).filter(p 
 async function loadFeeds() {
   try {
     const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = uniqPosts(fy.posts).map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
-    // A Comunidade tem o vídeo do desafio, que é pesado — se ela falhar agora,
-    // o resto (desafio mensal etc.) continua carregando em vez de sumir junto.
+    // A Comunidade t
+    // o resto (desafio mensal etc.) continua carregando em vez de su
     try {
       const cm = await api('/api/feed/community');
         $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
       $('community-count').textContent = cm.member_count ? `${cm.member_count} ${cm.member_count === 1 ? 'pessoa' : 'pessoas'} nessa comunidade` : '';
-      const entriesHtml = uniqPosts(cm.entries || []).map(entryCard).join('');
-      const postsHtml = uniqPosts(cm.posts).map(postCard).join('');
-      $('feed-community').innerHTML = (entriesHtml + postsHtml) || '<p class="muted">Ainda sem posts da sua academia.</p>';
+      // Tudo em ordem de postagem (mais recente primeiro): o vídeo do desafio
+      // não fica mais preso no topo — ele aparece na hora em que foi postado.
+      const timeline = [
+        ...uniqPosts(cm.entries || []).map(e => ({ at: e.created_at, html: entryCard(e) })),
+        ...uniqPosts(cm.posts).map(p => ({ at: p.created_at, html: postCard(p) }))
+      ].sort((a, b) => new Date(b.at) - new Date(a.at));
+      $('feed-community').innerHTML = timeline.map(t => t.html).join('') || '<p class="muted">Ainda sem posts da sua academia.</p>';
     } catch { /* tenta de novo ao abrir o app */ }
     try {
       const m = await api('/api/challenge/monthly');
-      $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
+      $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">${m.progress >= 1 ? '🏆 Concluído! Você ganhou o troféu.' : 'O desafio zera todo mês. Não conta rolas da vida toda.'}</p>`;
     } catch { /* o desafio mensal volta ao abrir o app de novo */ }
     // Desafio mensal de horas (só depende de você completar) + avisos de troféu.
     try {
