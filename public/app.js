@@ -218,23 +218,32 @@ window.openAthlete = async (id) => {
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
-    $('athlete-posts').innerHTML = d.posts.map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
+    $('athlete-posts').innerHTML = uniqPosts(d.posts).map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
   } catch (e) { alert(e.message); }
 };
 $('btn-back-feed').onclick = () => { $('athlete-view').hidden = true; $('screen-main').hidden = false; window.scrollTo(0, 0); };
 $('btn-back-follows').onclick = closeFollowsList;
 
+function uniqPosts(list) { const seen = new Set(); return (list || []).filter(p => { if (seen.has(p.id)) return false; seen.add(p.id); return true; }); }
+
 async function loadFeeds() {
   try {
-    const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = fy.posts.map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
-    const cm = await api('/api/feed/community');
-    $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
-    $('community-count').textContent = cm.member_count ? `${cm.member_count} ${cm.member_count === 1 ? 'pessoa' : 'pessoas'} nessa comunidade` : '';
-    const entriesHtml = (cm.entries || []).map(entryCard).join('');
-    const postsHtml = cm.posts.map(postCard).join('');
-    $('feed-community').innerHTML = (entriesHtml + postsHtml) || '<p class="muted">Ainda sem posts da sua academia.</p>';
-    const m = await api('/api/challenge/monthly');
-    $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
+    const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = uniqPosts(fy.posts).map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
+    // A Comunidade tem o vídeo do desafio, que é pesado — se ela falhar agora,
+    // o resto (desafio mensal etc.) continua carregando em vez de sumir junto.
+    try {
+      const cm = await api('/api/feed/community');
+        $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
+      $('community-count').textContent = cm.member_count ? `${cm.member_count} ${cm.member_count === 1 ? 'pessoa' : 'pessoas'} nessa comunidade` : '';
+      const entriesHtml = uniqPosts(cm.entries || []).map(entryCard).join('');
+      const postsHtml = uniqPosts(cm.posts).map(postCard).join('');
+      $('feed-community').innerHTML = (entriesHtml + postsHtml) || '<p class="muted">Ainda sem posts da sua academia.</p>';
+    } catch { /* tenta de novo ao abrir o app */ }
+    try {
+
+      const m = await api('/api/challenge/monthly');
+      $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
+    } catch { /* o desafio mensal volta ao abrir o app de novo */ }
     // Desafio mensal de horas (só depende de você completar) + avisos de troféu.
     try {
       const h = await api('/api/challenge/monthly-hours');
