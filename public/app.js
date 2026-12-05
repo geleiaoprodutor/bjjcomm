@@ -72,6 +72,10 @@ async function loadAcademies() {
   renderAcademies($('pf-academy-search')?.value || '');
 }
 
+function verifiedBadge(p) {
+  return p && p.verified ? '<span class="verified-badge" title="Professor verificado">✓</span>' : '';
+}
+
 function postCard(p, hideFollow) {
   const a = p.athlete;
   const canReport = me && p.account_id !== me.account.id;
@@ -79,7 +83,7 @@ function postCard(p, hideFollow) {
     ${canReport ? `<button class="report" onclick="reportPost(${p.id})">Denunciar</button>` : ''}
     <div class="post-head" onclick="openAthlete(${p.account_id})">
       ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
-      <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+      <div><b>${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
       <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
       ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
@@ -107,7 +111,7 @@ function entryCard(e) {
   return `<article class="card post">
     <div class="post-head" onclick="openAthlete(${e.account_id})">
       ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
-      <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+      <div><b>${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
       <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
       ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
@@ -129,13 +133,11 @@ window.showOss = async (kind, id) => {
 };
 $('btn-close-oss').onclick = () => { $('oss-modal').hidden = true; };
 // Comentários: só quem segue o atleta pode comentar.
-
 window.toggleComments = async (id, btn) => {
-    // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
+  // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
   // aparece no For You e na Comunidade, e o id duplicado fazia o navegador
   // abrir a caixa da outra aba (escondida), parecendo que nada acontecia.
   const box = btn.closest('.post').querySelector('.comments');
-  
   if (box.hidden) { box.hidden = false; await loadComments(id, box); }
   else box.hidden = true;
 };
@@ -210,30 +212,200 @@ window.openAthlete = async (id) => {
         ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
         ${followCountsHTML(d.athlete.account_id, d.stats.trainings, d.followers_count, d.following_count, id)}
       </div>
-      <h2>${esc(d.athlete.name)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
+      <h2>${esc(d.athlete.name)}${verifiedBadge(d.athlete)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
       <p>${esc(d.athlete.category)}</p>
       ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}
       ${d.athlete.bio ? `<p class="bio">“${esc(d.athlete.bio)}”</p>` : ''}
       ${locationHTML(d.athlete) ? `<p class="muted">📍 ${locationHTML(d.athlete)}</p>` : ''}
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
-      <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div></div>
-      ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}`;
+      <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div>
+      ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}
+      ${me?.account?.is_moderator && !d.is_me ? `<button class="secondary" onclick="toggleVerify(${d.athlete.account_id}, ${!!d.athlete.verified})">${d.athlete.verified ? 'Remover verificação' : 'Marcar como verificado'}</button>` : ''}`;
     $('athlete-posts').innerHTML = uniqPosts(d.posts).map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
   } catch (e) { alert(e.message); }
+};
+// Selo de professor verificado: só o moderador marca ou remove, e nunca no próprio perfil.
+window.toggleVerify = async (id, currentlyVerified) => {
+  try { await api(`/api/moderation/athletes/${id}/verify`, { method: 'POST', body: JSON.stringify({ verified: !currentlyVerified }) }); openAthlete(id); } catch (e) { alert(e.message); }
 };
 $('btn-back-feed').onclick = () => { $('athlete-view').hidden = true; $('screen-main').hidden = false; window.scrollTo(0, 0); };
 $('btn-back-follows').onclick = closeFollowsList;
 
+// Um post nunca pode aparecer duas vezes no mesmo feed, mesmo que a resposta
+// venha repetida: filtra por id antes de desenhar.
 function uniqPosts(list) { const seen = new Set(); return (list || []).filter(p => { if (seen.has(p.id)) return false; seen.add(p.id); return true; }); }
+// ---------- Novidades: meta semanal, resumo, ranking, eventos, grupos, ranking global, mapa ----------
+// Cada busca nova tem seu próprio try/catch: se o backend novo falhar, o feed continua.
+function fmtHours(v) { return Number(v || 0).toLocaleString('pt-BR') + 'h'; }
+
+async function loadWeeklyGoal() {
+  const box = $('weekly-goal'); if (!box) return;
+  try {
+    const d = await api('/api/weekly-goal');
+    if (!d.goal) {
+      box.innerHTML = `<div class="card"><h3>Meta da semana</h3><p class="muted">Escolha uma meta para esta semana e acompanhe o progresso aqui.</p>
+        <div class="row"><label>Tipo <select id="wg-type"><option value="hours">Horas de treino</option><option value="rolls">Rolas</option><option value="days">Dias de treino</option></select></label>
+        <label>Meta <input id="wg-target" type="number" min="1" value="5"></label></div>
+        <button onclick="setWeeklyGoal()">Definir minha meta da semana</button></div>`;
+      return;
+    }
+    const g = d.goal, p = d.progress || {};
+    const current = p.current ?? 0, target = p.target ?? g.target;
+    const pct = Math.min(100, Math.round((p.progress ?? (target ? current / target : 0)) * 100));
+    const label = g.type === 'hours' ? 'horas de treino' : g.type === 'rolls' ? 'rolas' : 'dias de treino';
+    const text = g.type === 'hours' ? `${fmtHours(current)} de ${fmtHours(target)}` : g.type === 'rolls' ? `${current} de ${target} rolas` : `${current} de ${target} dias`;
+    box.innerHTML = `<div class="card"><h3>Meta da semana: ${target} ${label}</h3><p>${text}</p><div class="progress"><div style="width:${pct}%"></div></div></div>`;
+  } catch { box.innerHTML = ''; }
+}
+window.setWeeklyGoal = async () => {
+  const target = parseInt($('wg-target').value, 10);
+  if (!target || target < 1) return alert('Informe uma meta maior que zero.');
+  try { await api('/api/weekly-goal', { method: 'POST', body: JSON.stringify({ type: $('wg-type').value, target }) }); loadWeeklyGoal(); } catch (e) { alert(e.message); }
+};
+
+async function loadWeeklySummary() {
+  const box = $('weekly-summary'); if (!box) return;
+  const day = new Date().getDay();
+  // Só aparece no domingo e na segunda: é o resumo da semana que passou.
+  if (day !== 0 && day !== 1) { box.innerHTML = ''; return; }
+  try {
+    const d = await api('/api/weekly-summary');
+    const rank = d.rank_position
+      ? `Você ficou em ${d.rank_position}° na sua academia`
+      : 'Você não treinou na semana passada — bora voltar essa semana?';
+    box.innerHTML = `<div class="card summary-card"><h3>Sua semana passada</h3><p>${fmtHours(d.hours)} de treino · ${d.rolls || 0} rolas · ${d.oss_received || 0} Oss recebidos</p><p>${rank}</p></div>`;
+  } catch { box.innerHTML = ''; }
+}
+
+function rankingRows(list, valueFn) {
+  return (list || []).slice(0, 10).map((a, i) => `<div class="follows-row"><div class="post-head">${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}<div><b>${i + 1}° ${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br><span class="muted">${valueFn(a)}</span></div></div></div>`).join('');
+}
+async function loadWeeklyRanking() {
+  const box = $('weekly-ranking'); if (!box) return;
+  try {
+    const d = await api('/api/community/weekly-ranking');
+    const mine = (d.my_position_hours == null && d.my_position_rolls == null)
+      ? 'Você ainda não treinou esta semana'
+      : `Você está em ${d.my_position_hours ?? '—'}° por horas e ${d.my_position_rolls ?? '—'}° por rolas`;
+    box.innerHTML = `<div class="card"><h3>Top 10 da semana — por horas</h3>${rankingRows(d.by_hours, a => fmtHours(a.hours)) || '<p class="muted">Ninguém treinou ainda esta semana.</p>'}
+      <h3>Top 10 da semana — por rolas</h3>${rankingRows(d.by_rolls, a => `${a.rolls || 0} rolas`) || '<p class="muted">Ninguém treinou ainda esta semana.</p>'}
+      <p class="muted">${mine}</p></div>`;
+  } catch { box.innerHTML = ''; }
+}
+
+async function loadCommunityEvents() {
+  const box = $('community-events'); if (!box) return;
+  try {
+    const d = await api('/api/community/events');
+    const form = me?.account?.is_moderator ? `<div class="card"><h3>Criar evento</h3>
+      <input id="ev-title" placeholder="Título (ex.: Aulão de sábado)">
+      <label>Tipo <select id="ev-type"><option>aulão</option><option>seminário</option><option>graduação</option><option>open mat</option><option>competição interna</option></select></label>
+      <label>Data e hora <input id="ev-date" type="datetime-local"></label>
+      <input id="ev-location" placeholder="Local">
+      <input id="ev-desc" placeholder="Descrição">
+      <label>Vagas (opcional) <input id="ev-spots" type="number" min="1"></label>
+      <button onclick="createEvent()">Criar evento</button></div>` : '';
+    const list = (d.events || []).length ? (d.events || []).map(ev => `<div class="card"><h3>${esc(ev.title)}</h3>
+      <p class="muted">${esc(ev.type || '')}${ev.event_date ? ' · ' + new Date(ev.event_date).toLocaleString('pt-BR') : ''}${ev.location ? ' · ' + esc(ev.location) : ''}</p>
+      ${ev.description ? `<p>${esc(ev.description)}</p>` : ''}
+      <p><span class="badge">${ev.rsvp_count || 0} confirmados</span> <span class="badge">${ev.spots_left === 0 ? 'Vagas esgotadas' : (ev.max_spots ? `${ev.spots_left} vagas restantes` : 'Vagas abertas')}</span></p>
+      <button onclick="rsvpEvent(${ev.id})" ${ev.spots_left === 0 && !ev.rsvp_by_me ? 'disabled' : ''}>${ev.rsvp_by_me ? 'Não vou' : 'Vou'}</button></div>`).join('')
+      : `<p class="muted">Nenhum evento marcado. Quando o professor marcar um aulão ou seminário, aparece aqui.</p>`;
+    box.innerHTML = form + list;
+  } catch { box.innerHTML = ''; }
+}
+window.createEvent = async () => {
+  const title = $('ev-title').value.trim();
+  const event_date = $('ev-date').value;
+  if (!title || !event_date) return alert('Informe o título e a data do evento.');
+  const spots = parseInt($('ev-spots').value, 10);
+  try { await api('/api/community/events', { method: 'POST', body: JSON.stringify({ title, type: $('ev-type').value, event_date, location: $('ev-location').value.trim(), description: $('ev-desc').value.trim(), max_spots: spots || null }) }); loadCommunityEvents(); } catch (e) { alert(e.message); }
+};
+window.rsvpEvent = async (id) => {
+  try { await api(`/api/community/events/${id}/rsvp`, { method: 'POST' }); loadCommunityEvents(); } catch (e) { alert(e.message); }
+};
+
+async function loadGroupChallenges() {
+  const box = $('group-challenges'); if (!box) return;
+  try {
+    const d = await api('/api/group-challenges');
+    // O formulário só é desenhado uma vez: redesenhar a cada loadFeeds apagaria o que a pessoa está digitando.
+    if (!$('gc-title')) {
+      box.innerHTML = `<div class="card"><h3>Criar desafio em grupo</h3>
+        <input id="gc-title" placeholder="Título do desafio">
+        <div class="row"><label>Tipo <select id="gc-type"><option value="hours">Horas</option><option value="rolls">Rolas</option></select></label>
+        <label>Meta <input id="gc-target" type="number" min="1" value="10"></label></div>
+        <button onclick="createGroupChallenge()">Criar desafio em grupo</button></div><div id="gc-list"></div>`;
+    }
+    const list = $('gc-list');
+    list.innerHTML = (d.challenges || []).map(c => {
+      const pct = Math.min(100, Math.round((c.progress ?? (c.target_value ? (c.total || 0) / c.target_value : 0)) * 100));
+      const unit = c.target_type === 'hours' ? 'h' : 'rolas';
+      return `<div class="card"><h3>${esc(c.title)}</h3>
+        <p class="muted">${(c.members || []).map(m => esc(m.nickname || m.name)).join(', ') || 'Ninguém entrou ainda'} · ${c.members_count ?? (c.members || []).length} ${(c.members_count ?? (c.members || []).length) === 1 ? 'membro' : 'membros'}</p>
+        <p>${c.total || 0} de ${c.target_value} ${unit}</p><div class="progress"><div style="width:${pct}%"></div></div>
+        ${c.joined_by_me ? `<button class="secondary" onclick="leaveGroupChallenge(${c.id})">Sair do desafio</button>` : `<button onclick="joinGroupChallenge(${c.id})">Entrar</button>`}</div>`;
+    }).join('') || '<p class="muted">Nenhum desafio em grupo ainda. Crie o primeiro!</p>';
+  } catch { /* deixa o container como está; tenta de novo no próximo loadFeeds */ }
+}
+window.createGroupChallenge = async () => {
+  const title = $('gc-title').value.trim();
+  const target_value = parseInt($('gc-target').value, 10);
+  if (!title) return alert('Dê um título ao desafio.');
+  if (!target_value || target_value < 1) return alert('Informe uma meta maior que zero.');
+  try { await api('/api/group-challenges', { method: 'POST', body: JSON.stringify({ title, target_type: $('gc-type').value, target_value }) }); loadGroupChallenges(); } catch (e) { alert(e.message); }
+};
+window.joinGroupChallenge = async (id) => { try { await api(`/api/group-challenges/${id}/join`, { method: 'POST' }); loadGroupChallenges(); } catch (e) { alert(e.message); } };
+window.leaveGroupChallenge = async (id) => { try { await api(`/api/group-challenges/${id}/leave`, { method: 'POST' }); loadGroupChallenges(); } catch (e) { alert(e.message); } };
+
+function renderGlobalRankingShell() {
+  const box = $('global-ranking'); if (!box || $('gr-belt')) return;
+  box.innerHTML = `<div class="card"><h3>Ranking global do mês</h3>
+    <div class="row"><label>Faixa <select id="gr-belt"><option value="">Todas</option><option>Branca</option><option>Azul</option><option>Roxa</option><option>Marrom</option><option>Preta</option></select></label>
+    <label>Categoria <select id="gr-category"><option value="">Todas</option><option>Juvenil</option><option>Adulto</option><option>Master 1</option><option>Master 2</option><option>Master 3</option><option>Master 4</option><option>Master 5</option><option>Master 6</option></select></label></div>
+    <button onclick="loadGlobalRanking()">Ver ranking</button><div id="gr-list"></div></div>`;
+}
+window.loadGlobalRanking = async () => {
+  const list = $('gr-list'); if (!list) return;
+  try {
+    const q = new URLSearchParams();
+    if ($('gr-belt').value) q.set('belt', $('gr-belt').value);
+    if ($('gr-category').value) q.set('category', $('gr-category').value);
+    const d = await api('/api/rankings/global' + (q.toString() ? '?' + q.toString() : ''));
+    list.innerHTML = (d.ranking || []).slice(0, 10).map((a, i) => `<div class="follows-row"><div class="post-head">${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}<div><b>${i + 1}° ${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br><span class="muted">Faixa ${esc(a.belt)}${a.belt_degree ? ' · ' + a.belt_degree + 'º grau' : ''} · ${esc(a.category)} · ${esc(a.academy)}</span><br><span class="badge">${a.rolls || 0} rolas no mês</span></div></div></div>`).join('') || '<p class="muted">Ninguém nesse filtro ainda.</p>';
+  } catch (e) { list.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+};
+
+async function loadAcademiesMap() {
+  const box = $('academies-map'); if (!box) return;
+  try {
+    const d = await api('/api/academies/map');
+    const byState = {};
+    // O backend devolve a lista como `academies` (o contrato inicial dizia
+    // `places`): aceitar os dois nomes para o mapa não ficar vazio.
+    (d.places || d.academies || []).forEach(p => {
+      const st = p.state || '—', city = p.city || '—';
+      if (!byState[st]) byState[st] = {};
+      if (!byState[st][city]) byState[st][city] = [];
+      byState[st][city].push(p);
+    });
+    const states = Object.keys(byState).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const body = states.map(st => `<h3>${esc(st)}</h3>` + Object.keys(byState[st]).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(city =>
+      `<p><b>${esc(city)}</b></p>` + byState[st][city].map(p => `<div class="follows-row"><div><b>${esc(p.academy)}</b><br><span class="muted">${p.members} ${p.members === 1 ? 'membro' : 'membros'}</span></div></div>`).join('')
+    ).join('')).join('');
+    box.innerHTML = `<div class="card"><h3>Academias no mapa</h3><p class="muted">Versão 1: lista por estado e cidade, sem mapa interativo.</p>${body || '<p class="muted">Nenhuma academia mapeada ainda.</p>'}</div>`;
+  } catch { box.innerHTML = ''; }
+}
 
 async function loadFeeds() {
   try {
     const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = uniqPosts(fy.posts).map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
-    // A Comunidade t
-    // o resto (desafio mensal etc.) continua carregando em vez de su
+    await loadWeeklySummary();
+    // A Comunidade tem o vídeo do desafio, que é pesado — se ela falhar agora,
+    // o resto (desafio mensal etc.) continua carregando em vez de sumir junto.
     try {
       const cm = await api('/api/feed/community');
-        $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
+      $('community-title').textContent = 'Comunidade — ' + (cm.academy || '');
       $('community-count').textContent = cm.member_count ? `${cm.member_count} ${cm.member_count === 1 ? 'pessoa' : 'pessoas'} nessa comunidade` : '';
       // Tudo em ordem de postagem (mais recente primeiro): o vídeo do desafio
       // não fica mais preso no topo — ele aparece na hora em que foi postado.
@@ -242,6 +414,8 @@ async function loadFeeds() {
         ...uniqPosts(cm.posts).map(p => ({ at: p.created_at, html: postCard(p) }))
       ].sort((a, b) => new Date(b.at) - new Date(a.at));
       $('feed-community').innerHTML = timeline.map(t => t.html).join('') || '<p class="muted">Ainda sem posts da sua academia.</p>';
+      await loadWeeklyRanking();
+      await loadCommunityEvents();
     } catch { /* tenta de novo ao abrir o app */ }
     try {
       const m = await api('/api/challenge/monthly');
@@ -269,6 +443,10 @@ async function loadFeeds() {
       <button onclick="sendChallenge(${c.id})">Enviar vídeo do desafio</button>
       <p class="muted">Seu vídeo vai direto para a Comunidade da sua academia — é lá que o pessoal vê e dá Oss.</p>
       </div>`).join('');
+    await loadWeeklyGoal();
+    await loadGroupChallenges();
+    renderGlobalRankingShell();
+    await loadAcademiesMap();
     if (me?.account.is_moderator) {
       // Mostra só o BOTÃO da Moderação no menu. A seção em si só aparece quando
       // a pessoa toca no botão (o menu controla isso). Antes o loadFeeds mostrava
@@ -316,7 +494,7 @@ async function searchAthletes() {
       <div class="card post">
         <div class="post-head" onclick="openAthlete(${a.account_id})">
           ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
-          <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+          <div><b>${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
           <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
           ${locationHTML(a) ? `<br><span class="muted">📍 ${locationHTML(a)}</span>` : ''}
           ${beltHTML(a.belt, a.belt_degree, true)}</div>
@@ -402,9 +580,9 @@ function showMain() {
           ${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
           ${followCountsHTML(me.account.id, d.stats.trainings, d.followers_count, d.following_count, 'mine')}
         </div>
-        <h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`;
+        <h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p><div class="stats"><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div></div>`;
     }).catch(() => {
-      $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`;
+      $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`;
     });
   }
 }
