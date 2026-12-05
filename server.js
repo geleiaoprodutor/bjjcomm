@@ -78,7 +78,7 @@ async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS trophies (
     id SERIAL PRIMARY KEY,
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL, -- weekly | monthly
+    kind TEXT NOT NULL, -- weekly | monthly | rolls
     challenge_id INTEGER REFERENCES challenges(id) ON DELETE SET NULL,
     entry_id INTEGER REFERENCES challenge_entries(id) ON DELETE SET NULL,
     academy TEXT,
@@ -166,9 +166,23 @@ async function checkTrophies(accountId) {
          SELECT $1, 'monthly', $2, $3
          WHERE NOT EXISTS (SELECT 1 FROM trophies WHERE account_id = $1 AND kind = 'monthly' AND year = $2 AND month = $3)`,
         [accountId, mc.rows[0].year, mc.rows[0].month]);
-    }
+    }  
+  }
+  // Troféu do desafio mensal de rolas (36 rolas de 6 min no mês): antes só o
+  // desafio de 12h ganhava troféu; quem completava as rolas não ganhava nada.
+  const rolls = await pool.query(
+    `SELECT COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS r,
+            EXTRACT(YEAR FROM NOW())::int AS y, EXTRACT(MONTH FROM NOW())::int AS m
+            FROM posts WHERE account_id = $1 AND status = 'active'`, [accountId]);
+  if (rolls.rows[0].r >= MONTHLY_ROLL_TARGET) {
+    await pool.query(
+      `INSERT INTO trophies (account_id, kind, year, month)
+       SELECT $1, 'rolls', $2, $3
+       WHERE NOT EXISTS (SELECT 1 FROM trophies WHERE account_id = $1 AND kind = 'rolls' AND year = $2 AND month = $3)`,
+    [accountId, rolls.rows[0].y, rolls.rows[0].m]);
   }
 }
+
 async function auth(req, res, next) {
   const token = String(req.headers.authorization || '').replace(/^Bearer /i, '');
   if (!token) return res.status(401).json({ error: 'Entre na sua conta para continuar.' });
@@ -599,7 +613,8 @@ app.get('/api/trophies/pending', auth, async (req, res) => {
             (SELECT title FROM monthly_challenges mc WHERE mc.year = t.year AND mc.month = t.month) AS monthly_title
      FROM trophies t LEFT JOIN challenges c ON c.id = t.challenge_id
      WHERE t.account_id = $1 AND t.posted IS NULL ORDER BY t.awarded_at DESC`, [req.user.id]);
-  res.json({ trophies: r.rows.map(t => ({ ...t, month_name: t.month ? MONTH_NAMES_PT[t.month - 1] : null })) });
+  // O título do troféu de rolas não vem da tabela de desafios de horas.
+  res.json({ trophies: r.rows.map(t => ({ ...t, monthly_title: t.kind === 'rolls' ? 'Desafio mensal de rolas' : t.monthly_title, month_name: t.month ? MONTH_NAMES_PT[t.month - 1] : null })) });
 });
 // "Sim, postar no meu feed": cria a postagem padrão do troféu.
 app.post('/api/trophies/:id/post', auth, async (req, res) => {
