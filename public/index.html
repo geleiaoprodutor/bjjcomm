@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0f">
+<meta name="theme-color" content="#f5f5f7">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=10">
+<link rel="stylesheet" href="/style.css?v=11">
 </head>
 <body>
 <div id="app">
@@ -121,6 +121,7 @@
     </nav>
 
     <section id="tab-foryou">
+      <div id="weekly-summary"></div>
       <div id="trophy-alerts"></div>
       <div class="card" id="monthly-card"><h3>Desafio mensal</h3><div id="monthly"></div></div>
       <div class="card"><div id="monthly-hours"></div></div>
@@ -149,6 +150,8 @@
       <h3 id="community-title">Comunidade</h3>
       <p id="community-count" class="muted"></p>
       <p class="muted">Todo mundo da sua academia, no Brasil e no mundo.</p>
+      <div id="weekly-ranking"></div>
+      <div id="community-events"></div>
       <div id="feed-community"></div>
     </section>
 
@@ -160,10 +163,14 @@
         <button id="btn-search">Buscar</button>
       </div>
       <div id="search-results"></div>
+      <div id="academies-map"></div>
     </section>
 
     <section id="tab-challenges" hidden>
+      <div id="weekly-goal"></div>
       <div id="challenges-list"></div>
+      <div id="group-challenges"></div>
+      <div id="global-ranking"></div>
     </section>
 
     <section id="tab-moderation" hidden>
@@ -208,6 +215,6 @@
     </div>
   </div>
 </div>
-<script src="/app.js?v=25"></script>
+<script src="/app.js?v=26"></script>
 </body>
 </html>
