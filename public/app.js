@@ -240,7 +240,6 @@ async function loadFeeds() {
       $('feed-community').innerHTML = (entriesHtml + postsHtml) || '<p class="muted">Ainda sem posts da sua academia.</p>';
     } catch { /* tenta de novo ao abrir o app */ }
     try {
-
       const m = await api('/api/challenge/monthly');
       $('monthly').innerHTML = `<p>${m.rolls} de ${m.target_rolls} rolas de ${m.minutes_per_roll} min neste mês (${m.minutes} min de rola)</p><div class="progress"><div style="width:${Math.round(m.progress * 100)}%"></div></div><p class="muted">O desafio zera todo mês. Não conta rolas da vida toda.</p>`;
     } catch { /* o desafio mensal volta ao abrir o app de novo */ }
