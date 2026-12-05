@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   academy TEXT NOT NULL,
   academy_custom TEXT,
   professor TEXT NOT NULL,
+  verified BOOLEAN NOT NULL DEFAULT FALSE,
   bio TEXT,
   country TEXT,
   state TEXT,
@@ -167,3 +168,64 @@ WHERE NOT EXISTS (SELECT 1 FROM monthly_challenges WHERE year = 2026 AND month =
 INSERT INTO challenges (title, description, is_active)
 SELECT 'Semana da Raspagem', 'Suba um vídeo da sua raspagem. Os mais curtidos ganham destaque para todos e um troféu/selo.', TRUE
 WHERE NOT EXISTS (SELECT 1 FROM challenges WHERE title = 'Semana da Raspagem');
+
+-- Meta semanal (horas, rolas ou dias de treino na semana, segunda a domingo)
+CREATE TABLE IF NOT EXISTS weekly_goals (
+  id SERIAL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  week_start DATE NOT NULL,
+  type TEXT NOT NULL, -- 'hours' | 'rolls' | 'days'
+  target INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (account_id, week_start)
+);
+
+-- Controle de envio do resumo semanal por e-mail (1 por usuário por semana)
+CREATE TABLE IF NOT EXISTS weekly_summary_emails (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  week_start DATE NOT NULL,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (account_id, week_start)
+);
+
+-- Eventos da academia (aulão, seminário, graduação, open mat, competição interna) e RSVPs
+CREATE TABLE IF NOT EXISTS events (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  type TEXT NOT NULL, -- 'aulão' | 'seminário' | 'graduação' | 'open mat' | 'competição interna'
+  event_date TIMESTAMPTZ NOT NULL,
+  location TEXT,
+  description TEXT,
+  max_spots INTEGER,
+  created_by INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  academy TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS event_rsvps (
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (event_id, account_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_academy ON events(academy, event_date);
+
+-- Desafios em grupo do mês (meta coletiva de horas ou rolas) e membros
+CREATE TABLE IF NOT EXISTS group_challenges (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  target_type TEXT NOT NULL, -- 'hours' | 'rolls'
+  target_value INTEGER NOT NULL,
+  period_year INTEGER NOT NULL,
+  period_month INTEGER NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS group_challenge_members (
+  challenge_id INTEGER NOT NULL REFERENCES group_challenges(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (challenge_id, account_id)
+);
