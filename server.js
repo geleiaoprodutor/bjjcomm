@@ -27,7 +27,7 @@ const ACADEMIES = [
   'Braz Brothers Escola de Jiu-Jitsu','Brazilian Top Team','C.T. Boneco Team',
   'Caio Terra Association','Carlson Gracie','Centro de Lutas Bispo',
   'Centro de Treinamento Jeferson Vinícius','CFC - Camilo Fight Center','CheckMat',
-  'CT Igor Bezerra Jiu-Jitsu','CT Luna BJJ','De La Riva','DreamArt',
+  'CT Igor Bezerra Jiu-Jitsu','CT Luna BJJ','CT Nova Era','De La Riva','DreamArt',
   'Escola de Jiu-Jitsu Hygor Peixoto','Escola de Jiu-Jitsu Prof. Eduardo Gordin',
   'Fit Combat Association','Fratres','GMA / Two Brothers Jiu-Jitsu','Gracie Barra',
   'GFTeam','Kaju Jiu-Jitsu','Kactus Escola de Jiu-Jitsu','LB Team Jiu-Jitsu',
