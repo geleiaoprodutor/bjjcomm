@@ -545,10 +545,29 @@ function hideFollowsScreen() {
   $('screen-main').hidden = false;
   currentFollows = null;
 }
+async function loadMyTimeline() {
+  const el = $('my-timeline');
+  if (!el || !me?.profile) return;
+  try {
+    const d = await api('/api/me/timeline');
+    el.innerHTML = '<h3 style="margin:18px 4px 8px">📜 Minhas postagens e conquistas</h3>' + (d.items.length
+      ? d.items.map(it => it.type === 'post' ? postCard(it.post) : trophyTimelineCard(it.trophy, it.at)).join('')
+      : '<p class="muted">Você ainda não postou nenhum treino. Quando postar, aparece aqui.</p>');
+  } catch { el.innerHTML = ''; }
+}
+function trophyTimelineCard(t, at) {
+  const date = new Date(at).toLocaleDateString('pt-BR');
+  let title = '🏆 Troféu conquistado';
+  if (t.kind === 'weekly') title = `🏆 Troféu da Comunidade — ${esc(t.challenge_title || 'Desafio da semana')}${t.academy ? ` (${esc(t.academy)})` : ''}`;
+  else if (t.kind === 'rolls') title = `🏆 Desafio de ${esc(t.month_name || '')} concluído — 36 rolas no mês`;
+  else if (t.kind === 'monthly') title = `🏆 Desafio de ${esc(t.month_name || '')} concluído — ${esc(t.monthly_title || 'Desafio mensal')}`;
+  return `<div class="card trophy-alert"><h3>${title}</h3><p class="muted">${date}</p></div>`;
+}
 function showProfileTab() {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === 'profile'));
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== 'profile'; });
   $('athlete-view').hidden = true;
+  loadMyTimeline();
 }
 function closeFollowsList() {
   if (!currentFollows) { hideFollowsScreen(); return; }
@@ -567,6 +586,7 @@ function showMain() {
   $('screen-follows').hidden = true;
   $('athlete-view').hidden = true;
   $('my-profile').hidden = false; $('btn-edit-profile').hidden = false;
+  loadMyTimeline();
   if (me?.profile) {
     // Números do lado da foto, que nem o Instagram: treinos, seguidores, seguindo.
     api('/api/athletes/' + me.account.id).then(d => {
