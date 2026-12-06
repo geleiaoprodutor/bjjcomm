@@ -102,6 +102,16 @@ async function initDb() {
   await pool.query(`ALTER TABLE challenges ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ`);
   // Desafio sem fim marcado termina no domingo da semana em que foi criado.
   await pool.query(`UPDATE challenges SET ends_at = (date_trunc('week', created_at) + INTERVAL '6 days 23 hours 59 minutes') WHERE ends_at IS NULL`);
+  await pool.query(`ALTER TABLE challenges ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ`);
+  // Pedro decidiu em 2026-12-06 manter a Semana da Raspagem por mais uma
+  // semana (o app ainda está em teste): garante o desafio da semana de
+  // 07/12 a 13/12/2026, que só aparece na segunda-feira (starts_at). A
+  // checagem pela janela do ends_at torna a criação única (não duplica a
+  // cada reinício do servidor).
+  await pool.query(
+    `INSERT INTO challenges (title, description, is_active, starts_at, ends_at)
+     SELECT 'Semana da Raspagem', 'Suba um vídeo da sua raspagem. Os mais curtidos ganham destaque para todos e um troféu/selo.', TRUE, '2026-12-07T03:00:00Z', '2026-12-13T23:59:00Z'
+   WHERE NOT EXISTS (SELECT 1 FROM challenges WHERE ends_at >= '2026-12-13T00:00:00Z' AND ends_at < '2026-12-14T00:00:00Z')`);
   await pool.query(`CREATE TABLE IF NOT EXISTS trophies (
     id SERIAL PRIMARY KEY,
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -892,7 +902,7 @@ app.get('/api/weekly-summary', auth, async (req, res) => {
 
 // ---------- desafios semanais ----------
 app.get('/api/challenges', auth, async (req, res) => {
-  const ch = await pool.query('SELECT * FROM challenges WHERE is_active = TRUE ORDER BY id DESC');
+  const ch = await pool.query("SELECT * FROM challenges WHERE is_active = TRUE AND (starts_at IS NULL OR starts_at <= NOW()) ORDER BY id DESC");
   const out = [];
   for (const c of ch.rows) {
     const e = await pool.query(
