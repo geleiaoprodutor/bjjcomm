@@ -86,3 +86,9 @@ div.fc{cursor:default}
 
 /* Cartão do resumo semanal no topo do feed */
 .summary-card{background:#ffffff;border:1px solid #e5e5ea;border-left:4px solid #c8102e;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+/* Botão Editar perfil: destaque dentro do cartão do perfil, estilo Instagram
+   (largura total, logo abaixo das informações) — pedido do Pedro em
+   2026-12-06: o botão antigo, cinza e solto embaixo do cartão, passava
+   despercebido. */
+.btn-edit-profile{width:100%;margin-top:14px}
