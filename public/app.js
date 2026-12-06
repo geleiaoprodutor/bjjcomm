@@ -224,7 +224,7 @@ window.openAthlete = async (id) => {
       ${locationHTML(d.athlete) ? `<p class="muted">📍 ${locationHTML(d.athlete)}</p>` : ''}
       <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
       <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div>
-      ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button class="secondary" onclick="showProfileForm()">Editar meu perfil</button>'}
+      ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button onclick="showProfileForm()">✏️ Editar perfil</button>'}
       ${me?.account?.is_moderator && !d.is_me ? `<button class="secondary" onclick="toggleVerify(${d.athlete.account_id}, ${!!d.athlete.verified})">${d.athlete.verified ? 'Remover verificação' : 'Marcar como verificado'}</button>` : ''}`;
     $('athlete-posts').innerHTML = uniqPosts(d.posts).map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
   } catch (e) { alert(e.message); }
@@ -580,7 +580,7 @@ function showMain() {
   currentFollows = null;
   $('screen-follows').hidden = true;
   $('athlete-view').hidden = true;
-  $('my-profile').hidden = false; $('btn-edit-profile').hidden = false;
+  $('my-profile').hidden = false;
   loadMyTimeline();
   if (me?.profile) {
     // Números do lado da foto, que nem o Instagram: treinos, seguidores, seguindo.
@@ -590,9 +590,9 @@ function showMain() {
           ${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
           ${followCountsHTML(me.account.id, d.stats.trainings, d.followers_count, d.following_count, 'mine')}
         </div>
-        <h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p><div class="stats"><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div></div>`;
+        <h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p><div class="stats"><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div><button class="btn-edit-profile" onclick="showProfileForm()">✏️ Editar perfil</button></div>`;
     }).catch(() => {
-      $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p></div>`;
+      $('my-profile').innerHTML = `<div class="card">${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : ''}<h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p><button class="btn-edit-profile" onclick="showProfileForm()">✏️ Editar perfil</button></div>`;
     });
   }
 }
@@ -630,11 +630,9 @@ function showProfileForm() {
   }
 }
 window.showProfileForm = showProfileForm;
-$('btn-edit-profile').onclick = showProfileForm;
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
-  ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
   hideFollowsScreen();
 });
