@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5f5f7">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=12">
+<link rel="stylesheet" href="/style.css?v=13">
 </head>
 <body>
 <div id="app">
@@ -57,8 +57,11 @@
     <label>Grau <input id="pf-degree" type="number" min="0" max="6" value="0"></label>
     <div id="pf-belt-preview"></div>
     <label>Academia
-      <div class="search-box">🔍 <input id="pf-academy-search" placeholder="Pesquisar academia… (ex.: De La Riva)" autocomplete="off"></div>
-      <select id="pf-academy" size="6">
+      <div class="academy-picker">
+        <div class="search-box">🔍 <input id="pf-academy-search" placeholder="Digite e toque na sua academia (ex.: De La Riva)" autocomplete="off"></div>
+        <div id="pf-academy-list" class="academy-list" hidden></div>
+      </div>
+      <select id="pf-academy" style="display:none">
       <option>Alan Martins Escola de Jiu-Jitsu</option>
       <option>Alliance</option>
       <option>AOJ</option>
@@ -213,6 +216,6 @@
     </div>
   </div>
 </div>
-<script src="/app.js?v=33"></script>
+<script src="/app.js?v=34"></script>
 </body>
 </html>
