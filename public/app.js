@@ -287,11 +287,23 @@ async function loadWeeklyRanking() {
     const mine = (d.my_position_hours == null && d.my_position_rolls == null)
       ? 'Você ainda não treinou esta semana'
       : `Você está em ${d.my_position_hours ?? '—'}° por horas e ${d.my_position_rolls ?? '—'}° por rolas`;
-    box.innerHTML = `<div class="card"><h3>Top 10 da semana — por horas</h3>${rankingRows(d.by_hours, a => fmtHours(a.hours)) || '<p class="muted">Ninguém treinou ainda esta semana.</p>'}
+    // Fechado por padrão: a lista completa é comprida e empurra o feed para
+    // baixo. Só abre quando a pessoa toca em "Ver ranking".
+    box.innerHTML = `<div class="card"><h3>🏆 Ranking da semana</h3>
+      <p class="muted">${mine}</p>
+      <button class="secondary" onclick="toggleWeeklyRanking(this)">Ver ranking</button>
+      <div class="weekly-ranking-list" hidden>
+      <h3>Top 10 da semana — por horas</h3>${rankingRows(d.by_hours, a => fmtHours(a.hours)) || '<p class="muted">Ninguém treinou ainda esta semana.</p>'}
       <h3>Top 10 da semana — por rolas</h3>${rankingRows(d.by_rolls, a => `${a.rolls || 0} rolas`) || '<p class="muted">Ninguém treinou ainda esta semana.</p>'}
-      <p class="muted">${mine}</p></div>`;
+      </div></div>`;
   } catch { box.innerHTML = ''; }
 }
+window.toggleWeeklyRanking = (btn) => {
+  const list = btn.closest('.card').querySelector('.weekly-ranking-list');
+  if (!list) return;
+  list.hidden = !list.hidden;
+  btn.textContent = list.hidden ? 'Ver ranking' : 'Esconder ranking';
+};
 
 async function loadCommunityEvents() {
   const box = $('community-events'); if (!box) return;
