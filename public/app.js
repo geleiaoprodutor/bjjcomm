@@ -324,7 +324,7 @@ async function loadCommunityEvents() {
       <input id="ev-location" placeholder="Local">
       <input id="ev-desc" placeholder="Descrição">
       <label>Vagas (opcional) <input id="ev-spots" type="number" min="1"></label>
-      <button onclick="createEvent()">Criar evento</button></div>` : '';
+      <button onclick="submitNewEvent()">Criar evento</button></div>` : '';
     const list = (d.events || []).length ? (d.events || []).map(ev => `<div class="card"><h3>${esc(ev.title)}</h3>
       <p class="muted">${esc(ev.type || '')}${ev.event_date ? ' · ' + new Date(ev.event_date).toLocaleString('pt-BR') : ''}${ev.location ? ' · ' + esc(ev.location) : ''}</p>
       ${ev.description ? `<p>${esc(ev.description)}</p>` : ''}
@@ -334,16 +334,24 @@ async function loadCommunityEvents() {
     box.innerHTML = form + list;
   } catch { box.innerHTML = ''; }
 }
-window.createEvent = async () => {
-  const title = $('ev-title').value.trim();
-  // A data do campo está no fuso do celular de quem cria o evento; converter
-  // para ISO (UTC) antes de enviar. Sem isso, o servidor gravava o horário
-  // como se já fosse UTC e o evento aparecia 3 horas mais cedo pra todo
-  // mundo (bug achado em 2026-12-06: treinão das 07:00 aparecia às 04:00).
-  const event_date = $('ev-date').value ? new Date($('ev-date').value).toISOString() : '';
-  if (!title || !event_date) return alert('Informe o título e a data do evento.');
-  const spots = parseInt($('ev-spots').value, 10);
-  try { await api('/api/community/events', { method: 'POST', body: JSON.stringify({ title, type: $('ev-type').value, event_date, location: $('ev-location').value.trim(), description: $('ev-desc').value.trim(), max_spots: spots || null }) }); loadCommunityEvents(); } catch (e) { alert(e.message); }
+// ATENÇÃO ao nome: esta função NÃO pode se chamar "createEvent" — o
+// navegador tem um createEvent próprio (document.createEvent) e o clique
+// no botão chamava ele em vez desta função: o botão "Criar evento" não
+// fazia nada, sem nenhum aviso (bug achado em 2026-12-06, depois de duas
+// tentativas do Pedro). Por isso ela se chama submitNewEvent.
+window.submitNewEvent = async () => {
+  try {
+    const title = $('ev-title').value.trim();
+    // A data do campo está no fuso do celular de quem cria o evento; converter
+    // para ISO (UTC) antes de enviar. Sem isso, o servidor gravava o horário
+    // como se já fosse UTC e o evento aparecia 3 horas mais cedo pra todo
+    // mundo (bug achado em 2026-12-06: treinão das 07:00 aparecia às 04:00).
+    const event_date = $('ev-date').value ? new Date($('ev-date').value).toISOString() : '';
+    if (!title || !event_date) return alert('Informe o título e a data do evento.');
+    const spots = parseInt($('ev-spots').value, 10);
+    await api('/api/community/events', { method: 'POST', body: JSON.stringify({ title, type: $('ev-type').value, event_date, location: $('ev-location').value.trim(), description: $('ev-desc').value.trim(), max_spots: spots || null }) });
+    loadCommunityEvents();
+  } catch (e) { alert(e.message); }
 };
 window.rsvpEvent = async (id) => {
   try { await api(`/api/community/events/${id}/rsvp`, { method: 'POST' }); loadCommunityEvents(); } catch (e) { alert(e.message); }
