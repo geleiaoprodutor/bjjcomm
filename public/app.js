@@ -59,11 +59,16 @@ function locationHTML(p) {
 }
 
 function renderAcademies(filter = '') {
-  const list = [...academies, 'Outra academia...'].filter(a => norm(a).includes(norm(filter)));
+  const list = academies.filter(a => norm(a).includes(norm(filter)));
   const sel = $('pf-academy');
-  sel.innerHTML = list.length
-    ? list.map(a => `<option>${esc(a)}</option>`).join('')
-    : `<option disabled>Nenhuma academia encontrada — apague a busca</option>`;
+  let html = list.map(a => `<option>${esc(a)}</option>`).join('');
+  if (!list.length) html += `<option disabled>Nenhuma academia encontrada — toque em "Outra academia..." abaixo</option>`;
+  // "Outra academia..." fica sempre visível no fim: é a saída quando a
+  // academia da pessoa não está na lista (ex.: digitou "CT Nova Era" e não
+  // achou nada). Antes ela sumia junto com o filtro e o cadastro travava —
+  // a lista ficava vazia e não tinha como salvar o perfil.
+  html += `<option>Outra academia...</option>`;
+  sel.innerHTML = html;
   $('pf-academy-custom').hidden = sel.value !== 'Outra academia...';
   $('pf-academy-location').hidden = sel.value !== 'Outra academia...';
 }
@@ -696,6 +701,11 @@ $('btn-crop-ok').onclick = () => {
 $('btn-crop-cancel').onclick = () => { $('pf-cropper').hidden = true; $('pf-photo').value = ''; if ($('pf-photo-preview').dataset.data) $('pf-photo-preview').hidden = false; };
 $('pf-photo').onchange = async e => { const f = e.target.files[0]; if (!f) return; cropOpen(await fileToDataUrl(f)); };
 $('btn-save-profile').onclick = async () => {
+  if ($('pf-academy').value === 'Outra academia...' && !$('pf-academy-custom').value.trim()) {
+    $('profile-msg').textContent = 'Digite o nome da sua academia.';
+    $('profile-msg').className = 'msg';
+    return;
+  }
   try {
     const d = await api('/api/profile', { method: 'POST', body: JSON.stringify({
       name: $('pf-name').value, nickname: $('pf-nickname').value, birthdate: $('pf-birthdate').value,
