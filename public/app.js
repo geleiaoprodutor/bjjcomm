@@ -633,6 +633,7 @@ window.showProfileForm = showProfileForm;
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+  ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
   hideFollowsScreen();
 });
