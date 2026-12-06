@@ -530,10 +530,17 @@ app.post('/api/profile', auth, async (req, res) => {
 app.get('/api/athletes/search', auth, async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) return res.json({ athletes: [] });
-  const like = `%${q}%`;
+// Busca sem se importar com acento: "Joao" acha "João" (pedido do Pedro,
+  // 2026-12-06). A busca é normalizada aqui e nome/apelido passam por
+  // translate no SQL, que tira os acentos dos dois lados da comparação.
+  const qNorm = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const like = `%${qNorm}%`;
   const r = await pool.query(
     `SELECT p.*, EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = $2 AND f.followed_id = p.account_id) AS following
-     FROM profiles p WHERE p.name ILIKE $1 OR p.nickname ILIKE $1 ORDER BY p.name LIMIT 20`,
+     FROM profiles p
+     WHERE translate(LOWER(p.name), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn') LIKE $1
+        OR translate(LOWER(COALESCE(p.nickname, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn') LIKE $1
+       ORDER BY p.name LIMIT 20`,
     [like, req.user.id]);
   res.json({ athletes: r.rows.map(p => ({ ...publicProfileRow(p), following: p.following, is_me: p.account_id === req.user.id })) });
 });
@@ -590,11 +597,14 @@ app.get('/api/me/followers', auth, async (req, res) => {
 // ---------- posts / feeds ----------
 app.post('/api/posts', auth, async (req, res) => {
   try {
-    const { photo_data, note, rolls, minutes_per_roll, duration_minutes, start_time, gi } = req.body;
-    if (!photo_data) return res.status(400).json({ error: 'No For You, o post é com foto do treino.' });
+    const { photo_data, video_data, note, rolls, minutes_per_roll, duration_minutes, start_time, gi } = req.body;
+    // Post de treino: foto OU vídeo de até 30s (regra do Pedro, 2026-12-06,
+    // igual ao Strava). A duração é conferida no app antes de enviar.
+    if (!photo_data && !video_data) return res.status(400).json({ error: 'O post precisa de uma foto ou de um vídeo de até 30s do treino.' });
+    if (video_data && !String(video_data).startsWith('data:video/')) return res.status(400).json({ error: 'Arquivo de vídeo inválido.' });
     const r = await pool.query(
-      'INSERT INTO posts (account_id, photo_data, note, rolls, minutes_per_roll, duration_minutes, start_time, gi) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-      [req.user.id, photo_data, note || null, parseInt(rolls || 0), parseInt(minutes_per_roll || 6), parseInt(duration_minutes || 60), start_time || null, gi || null]);
+      'INSERT INTO posts (account_id, photo_data, video_data, note, rolls, minutes_per_roll, duration_minutes, start_time, gi) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
+      [req.user.id, photo_data || null, video_data || null, note || null, parseInt(rolls || 0), parseInt(minutes_per_roll || 6), parseInt(duration_minutes || 60), start_time || null, gi || null]);
     res.json({ ok: true, id: r.rows[0].id });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
