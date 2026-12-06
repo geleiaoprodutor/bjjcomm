@@ -92,3 +92,13 @@ div.fc{cursor:default}
    2026-12-06: o botão antigo, cinza e solto embaixo do cartão, passava
    despercebido. */
 .btn-edit-profile{width:100%;margin-top:14px}
+
+/* Escolha de academia com sugestões: a pessoa digita no campo e as
+   academias que combinam aparecem numa lista suspensa embaixo do campo —
+é só tocar para escolher (pedido do Pedro em 2026-12-06). */
+.academy-picker{position:relative}
+.academy-list{position:absolute;top:100%;left:0;right:0;z-index:40;background:#ffffff;border:1px solid #e5e5ea;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);max-height:252px;overflow-y:auto;margin-top:4px;}
+.academy-item{padding:13px 14px;font-size:16px;color:#16161a;border-bottom:1px solid #f2f2f5;cursor:pointer}
+.academy-item:last-child{border-bottom:none}
+.academy-other{color:#c8102e;font-weight:600}
+.academy-none{color:#8a8a8e;cursor:default}
