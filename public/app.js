@@ -388,27 +388,6 @@ window.loadGlobalRanking = async () => {
   } catch (e) { list.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 };
 
-async function loadAcademiesMap() {
-  const box = $('academies-map'); if (!box) return;
-  try {
-    const d = await api('/api/academies/map');
-    const byState = {};
-    // O backend devolve a lista como `academies` (o contrato inicial dizia
-    // `places`): aceitar os dois nomes para o mapa não ficar vazio.
-    (d.places || d.academies || []).forEach(p => {
-      const st = p.state || '—', city = p.city || '—';
-      if (!byState[st]) byState[st] = {};
-      if (!byState[st][city]) byState[st][city] = [];
-      byState[st][city].push(p);
-    });
-    const states = Object.keys(byState).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const body = states.map(st => `<h3>${esc(st)}</h3>` + Object.keys(byState[st]).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(city =>
-      `<p><b>${esc(city)}</b></p>` + byState[st][city].map(p => `<div class="follows-row"><div><b>${esc(p.academy)}</b><br><span class="muted">${p.members} ${p.members === 1 ? 'membro' : 'membros'}</span></div></div>`).join('')
-    ).join('')).join('');
-    box.innerHTML = `<div class="card"><h3>Academias no mapa</h3><p class="muted">Versão 1: lista por estado e cidade, sem mapa interativo.</p>${body || '<p class="muted">Nenhuma academia mapeada ainda.</p>'}</div>`;
-  } catch { box.innerHTML = ''; }
-}
-
 async function loadFeeds() {
   try {
     const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = uniqPosts(fy.posts).map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
@@ -458,7 +437,6 @@ async function loadFeeds() {
     await loadWeeklyGoal();
     await loadGroupChallenges();
     renderGlobalRankingShell();
-    await loadAcademiesMap();
     if (me?.account.is_moderator) {
       // Mostra só o BOTÃO da Moderação no menu. A seção em si só aparece quando
       // a pessoa toca no botão (o menu controla isso). Antes o loadFeeds mostrava
