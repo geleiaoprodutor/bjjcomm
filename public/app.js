@@ -336,7 +336,11 @@ async function loadCommunityEvents() {
 }
 window.createEvent = async () => {
   const title = $('ev-title').value.trim();
-  const event_date = $('ev-date').value;
+  // A data do campo está no fuso do celular de quem cria o evento; converter
+  // para ISO (UTC) antes de enviar. Sem isso, o servidor gravava o horário
+  // como se já fosse UTC e o evento aparecia 3 horas mais cedo pra todo
+  // mundo (bug achado em 2026-12-06: treinão das 07:00 aparecia às 04:00).
+  const event_date = $('ev-date').value ? new Date($('ev-date').value).toISOString() : '';
   if (!title || !event_date) return alert('Informe o título e a data do evento.');
   const spots = parseInt($('ev-spots').value, 10);
   try { await api('/api/community/events', { method: 'POST', body: JSON.stringify({ title, type: $('ev-type').value, event_date, location: $('ev-location').value.trim(), description: $('ev-desc').value.trim(), max_spots: spots || null }) }); loadCommunityEvents(); } catch (e) { alert(e.message); }
