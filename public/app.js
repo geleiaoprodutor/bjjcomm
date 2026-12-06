@@ -268,19 +268,9 @@ window.setWeeklyGoal = async () => {
   try { await api('/api/weekly-goal', { method: 'POST', body: JSON.stringify({ type: $('wg-type').value, target }) }); loadWeeklyGoal(); } catch (e) { alert(e.message); }
 };
 
-async function loadWeeklySummary() {
-  const box = $('weekly-summary'); if (!box) return;
-  const day = new Date().getDay();
-  // Só aparece no domingo e na segunda: é o resumo da semana que passou.
-  if (day !== 0 && day !== 1) { box.innerHTML = ''; return; }
-  try {
-    const d = await api('/api/weekly-summary');
-    const rank = d.rank_position
-      ? `Você ficou em ${d.rank_position}° na sua academia`
-      : 'Você não treinou na semana passada — bora voltar essa semana?';
-    box.innerHTML = `<div class="card summary-card"><h3>Sua semana passada</h3><p>${fmtHours(d.hours)} de treino · ${d.rolls || 0} rolas · ${d.oss_received || 0} Oss recebidos</p><p>${rank}</p></div>`;
-  } catch { box.innerHTML = ''; }
-}
+// O card "Sua semana passada" (resumo semanal) foi removido a pedido do
+// Pedro em 2026-12-06: por enquanto essa informação não é necessária. A rota
+// /api/weekly-summary continua no servidor para quando ele quiser de volta.
 
 function rankingRows(list, valueFn) {
   return (list || []).slice(0, 10).map((a, i) => `<div class="follows-row"><div class="post-head">${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}<div><b>${i + 1}° ${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br><span class="muted">${valueFn(a)}</span></div></div></div>`).join('');
@@ -396,7 +386,6 @@ window.loadGlobalRanking = async () => {
 async function loadFeeds() {
   try {
     const fy = await api('/api/feed/for-you'); $('feed-foryou').innerHTML = uniqPosts(fy.posts).map(postCard).join('') || '<p class="muted">Ninguém que você segue postou ainda. Abra um perfil e clique em Seguir.</p>';
-    await loadWeeklySummary();
     // A Comunidade tem o vídeo do desafio, que é pesado — se ela falhar agora,
     // o resto (desafio mensal etc.) continua carregando em vez de sumir junto.
     try {
