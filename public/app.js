@@ -329,7 +329,7 @@ async function loadCommunityEvents() {
       <p class="muted">${esc(ev.type || '')}${ev.event_date ? ' · ' + new Date(ev.event_date).toLocaleString('pt-BR') : ''}${ev.location ? ' · ' + esc(ev.location) : ''}</p>
       ${ev.description ? `<p>${esc(ev.description)}</p>` : ''}
       <p><span class="badge">${ev.rsvp_count || 0} confirmados</span> <span class="badge">${ev.spots_left === 0 ? 'Vagas esgotadas' : (ev.max_spots ? `${ev.spots_left} vagas restantes` : 'Vagas abertas')}</span></p>
-      <button onclick="rsvpEvent(${ev.id})" ${ev.spots_left === 0 && !ev.rsvp_by_me ? 'disabled' : ''}>${ev.rsvp_by_me ? 'Não vou' : 'Vou'}</button></div>`).join('')
+      <button onclick="rsvpEvent(${ev.id})" ${ev.spots_left === 0 && !ev.rsvp_by_me ? 'disabled' : ''}>${ev.rsvp_by_me ? 'Não vou' : 'Vou'}</button> ${(ev.created_by === me?.account?.id || me?.account?.is_moderator) ? `<button class="link" onclick="deleteEvent(${ev.id})">Excluir evento</button>` : ''}</div>`).join('')
       : `<p class="muted">Nenhum evento marcado. Quando o professor marcar um aulão ou seminário, aparece aqui.</p>`;
     box.innerHTML = form + list;
   } catch { box.innerHTML = ''; }
@@ -347,6 +347,10 @@ window.createEvent = async () => {
 };
 window.rsvpEvent = async (id) => {
   try { await api(`/api/community/events/${id}/rsvp`, { method: 'POST' }); loadCommunityEvents(); } catch (e) { alert(e.message); }
+};
+window.deleteEvent = async (id) => {
+  if (!confirm('Excluir este evento? Quem confirmou presença vai deixar de vê-lo.')) return;
+  try { await api(`/api/community/events/${id}`, { method: 'DELETE' }); loadCommunityEvents(); } catch (e) { alert(e.message); }
 };
 
 async function loadGroupChallenges() {
