@@ -472,6 +472,25 @@ app.get('/api/me', auth, async (req, res) => {
   res.json({ account: { id: req.user.id, email: req.user.email, is_moderator: req.user.is_moderator }, profile: prof, has_profile: !!p.rows.length });
 });
 
+app.get('/api/me/timeline', auth, async (req, res) => {
+  // Linha do tempo do próprio perfil: postagens e conquistas (troféus) juntas,
+  // da mais nova para a mais antiga — pedido do Pedro (2026-12-06): ao abrir o
+  // Perfil, a pessoa vê tudo que postou e conquistou em ordem cronológica.
+  const posts = await postsWithMeta(req.user.id, 'AND p.account_id = $2', [req.user.id, req.user.id]);
+  const t = await pool.query(
+    `SELECT t.id, t.kind, t.academy, t.year, t.month, t.awarded_at, t.post_id, c.title AS challenge_title, mc.title AS monthly_title
+     FROM trophies t
+     LEFT JOIN challenges c ON c.id = t.challenge_id
+     LEFT JOIN monthly_challenges mc ON mc.year = t.year AND mc.month = t.month
+     WHERE t.account_id = $1 ORDER BY t.awarded_at DESC`, [req.user.id]);
+  const items = [
+    ...posts.map(p => ({ type: 'post', at: p.created_at, post: p })),
+    // Troféu já postado no feed aparece como postagem (kind 'trophy'), então
+    // aqui só entram os troféus que não viraram postagem, para não duplicar.
+    ...t.rows.filter(x => !x.post_id).map(x => ({ type: 'trophy', at: x.awarded_at, trophy: { id: x.id, kind: x.kind, academy: x.academy, year: x.year, month: x.month, month_name: x.month ? MONTH_NAMES_PT[x.month - 1] : null, challenge_title: x.challenge_title, monthly_title: x.kind === 'rolls' ? 'Desafio mensal de rolas' : x.monthly_title } }))
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  res.json({ items });
+});
 app.post('/api/profile', auth, async (req, res) => {
   try {
     const { name, nickname, birthdate, belt, belt_degree, academy, academy_custom, academy_location, professor, photo_data, bio, country, state, city } = req.body;
