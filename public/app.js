@@ -435,7 +435,7 @@ async function loadFeeds() {
     $('challenges-list').innerHTML = ch.challenges.map((c, i) => `
       <div class="card"><h3>${i === 0 ? '🏆 ' : ''}${esc(c.title)}</h3><p>${esc(c.description || '')}</p>
       <p class="muted">🏆 No domingo à noite, o vídeo com mais Oss de cada academia ganha o Troféu da Comunidade! O ganhador recebe um aviso e pode postar o troféu no feed.</p>
-      <label>Vídeo da raspagem <input type="file" accept="video/*" id="ch-video-${c.id}"></label>
+      <label>Vídeo da raspagem (até 30s) <input type="file" accept="video/*" id="ch-video-${c.id}"></label>
       <button onclick="sendChallenge(${c.id})">Enviar vídeo do desafio</button>
       <p class="muted">Seu vídeo vai direto para a Comunidade da sua academia — é lá que o pessoal vê e dá Oss.</p>
       </div>`).join('');
@@ -472,6 +472,12 @@ async function loadFeeds() {
 }
 window.sendChallenge = async (cid) => {
   const f = $('ch-video-' + cid)?.files?.[0]; if (!f) return alert('Escolha um vídeo.');
+  // Vídeo do desafio da semana: também no máximo 30 segundos (regra do Pedro, 2026-12-06).
+  try {
+    const dur = await videoDuration(f);
+    if (dur > 31) return alert('O vídeo do desafio pode ter no máximo 30 segundos. Escolha um vídeo mais curto.');
+    if (f.size > 18 * 1024 * 1024) return alert('Esse vídeo está muito pesado. Tente um vídeo mais curto ou em qualidade menor.');
+  } catch (e) { return alert(e.message); }
   const data = await fileToDataUrl(f);
   try { await api(`/api/challenges/${cid}/entries`, { method: 'POST', body: JSON.stringify({ video_data: data, title: f.name }) }); alert('Vídeo enviado! Ele já está na Comunidade da sua academia.'); loadFeeds(); } catch (e) { alert(e.message); }
 };
@@ -741,11 +747,29 @@ $('btn-save-profile').onclick = async () => {
 // Post
 function updatePostTotal() { $('post-total').textContent = `Total de rolas: ${($('post-rolls').value || 0) * ($('post-minroll').value || 0)} min`; }
 $('post-rolls').oninput = updatePostTotal; $('post-minroll').oninput = updatePostTotal; updatePostTotal();
+function videoDuration(file) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => { const d = v.duration; URL.revokeObjectURL(v.src); resolve(d); };
+    v.onerror = () => reject(new Error('Não consegui ler esse vídeo.'));
+    v.src = URL.createObjectURL(file);
+  });
+}
 $('btn-post').onclick = async () => {
   try {
-    const f = $('post-photo').files[0]; if (!f) return alert('Escolha a foto do treino.');
-    const photo = await fileToDataUrl(f);
-    await api('/api/posts', { method: 'POST', body: JSON.stringify({ photo_data: photo, note: $('post-note').value, rolls: $('post-rolls').value, minutes_per_roll: $('post-minroll').value, duration_minutes: $('post-duration').value, start_time: $('post-start').value, gi: $('post-gi').value }) });
+    const f = $('post-photo').files[0]; if (!f) return alert('Escolha a foto ou o vídeo do treino.');
+    const body = { note: $('post-note').value, rolls: $('post-rolls').value, minutes_per_roll: $('post-minroll').value, duration_minutes: $('post-duration').value, start_time: $('post-start').value, gi: $('post-gi').value };
+      if (f.type.startsWith('video/')) {
+        // Vídeo de treino: no máximo 30 segundos, igual ao Strava (regra do Pedro, 2026-12-06).
+        const dur = await videoDuration(f);
+        if (dur > 31) return alert('O vídeo pode ter no máximo 30 segundos. Escolha um vídeo mais curto.');
+        if (f.size > 18 * 1024 * 1024) return alert('Esse vídeo está muito pesado. Tente um vídeo mais curto ou em qualidade menor.');
+        body.video_data = await fileToDataUrl(f);
+      } else {
+        body.photo_data = await fileToDataUrl(f);
+      }
+    await api('/api/posts', { method: 'POST', body: JSON.stringify(body) });
     $('post-msg').textContent = 'Treino postado!'; $('post-msg').className = 'msg ok'; loadFeeds();
   } catch (e) { $('post-msg').textContent = e.message; }
 };
