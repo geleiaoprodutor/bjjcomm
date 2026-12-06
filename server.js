@@ -88,6 +88,12 @@ async function initDb() {
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS country TEXT`);
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS state TEXT`);
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS city TEXT`);
+  // Corrige estado digitado errado no perfil ("Sergioe" -> "Sergipe") e tira
+  // espaços extras de estado/cidade. Idempotente: depois da primeira vez não
+  // acha mais nenhuma linha para corrigir.
+  await pool.query(`UPDATE profiles SET state = 'Sergipe' WHERE UPPER(TRIM(state)) = 'SERGIOE'`);
+  await pool.query(`UPDATE profiles SET state = TRIM(state) WHERE state IS NOT NULL AND state <> TRIM(state)`);
+  await pool.query(`UPDATE profiles SET city = TRIM(city) WHERE city IS NOT NULL AND city <> TRIM(city)`);
   // Selo de professor verificado: o moderador marca quem é professor de verdade.
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE`);
   // Troféus: posts de troféu (com vídeo do desafio, quando houver) e fim da semana do desafio.
@@ -486,7 +492,7 @@ app.post('/api/profile', auth, async (req, res) => {
        ON CONFLICT (account_id) DO UPDATE SET name=EXCLUDED.name, nickname=EXCLUDED.nickname, birthdate=EXCLUDED.birthdate,
        belt=EXCLUDED.belt, belt_degree=EXCLUDED.belt_degree, academy=EXCLUDED.academy, academy_custom=EXCLUDED.academy_custom,
        professor=EXCLUDED.professor, photo_data=EXCLUDED.photo_data, bio=EXCLUDED.bio, country=EXCLUDED.country, state=EXCLUDED.state, city=EXCLUDED.city, updated_at=NOW()`,
-      [req.user.id, name, nickname || null, birthdate, belt, parseInt(belt_degree || 0), academy, academy_custom || null, professor, photo_data || null, bio || null, country || null, state || null, city || null]);
+      [req.user.id, name, nickname || null, birthdate, belt, parseInt(belt_degree || 0), academy, academy_custom || null, professor, photo_data || null, bio || null, country || null, state ? String(state).trim() : null, city ? String(city).trim() : null]);
     // Academia nova ("Outra academia..."): vira uma solicitação pendente para
     // o moderador aprovar na aba Moderação — o cliente já fica com a academia
     // no perfil, e depois que aprovar ela entra na lista para todo mundo.
@@ -1052,14 +1058,20 @@ app.get('/api/rankings/global', auth, async (req, res) => {
 // Quando houver geocodificação, esta rota passa a devolver coordenadas.
 app.get('/api/academies/map', auth, async (req, res) => {
   try {
+    // Estado/cidade são texto livre no perfil, então o mesmo lugar aparece
+    // duplicado ("Sergipe", "sergipe", "Sergipe "…). Agrupa por estado/cidade
+    // normalizados (sem espaços, sem diferença de maiúscula/minúscula) e
+    // mostra o nome arrumado, para cada academia aparecer uma só vez.
     const r = await pool.query(
       `SELECT state, city, academy, members FROM (
-         SELECT pr.state, pr.city,
-                CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END AS academy,
+         SELECT INITCAP(LOWER(TRIM(pr.state))) AS state,
+                INITCAP(LOWER(TRIM(pr.city))) AS city,
+                MIN(TRIM(CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END)) AS academy,
                 COUNT(*)::int AS members
          FROM profiles pr
          WHERE pr.state IS NOT NULL AND pr.city IS NOT NULL
-         GROUP BY pr.state, pr.city, pr.academy, pr.academy_custom
+         GROUP BY UPPER(TRIM(pr.state)), UPPER(TRIM(pr.city)),
+                  UPPER(TRIM(CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END))
        ) t WHERE t.academy IS NOT NULL
        ORDER BY state ASC, city ASC, members DESC`);
     res.json({ academies: r.rows });
