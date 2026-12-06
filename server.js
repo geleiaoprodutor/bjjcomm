@@ -1070,7 +1070,7 @@ app.get('/api/academies/map', auth, async (req, res) => {
                 COUNT(*)::int AS members
          FROM profiles pr
          WHERE pr.state IS NOT NULL AND pr.city IS NOT NULL
-         GROUP BY UPPER(TRIM(pr.state)), UPPER(TRIM(pr.city)),
+         GROUP BY INITCAP(LOWER(TRIM(pr.state))), INITCAP(LOWER(TRIM(pr.city)))
                   UPPER(TRIM(CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END))
        ) t WHERE t.academy IS NOT NULL
        ORDER BY state ASC, city ASC, members DESC`);
