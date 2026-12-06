@@ -689,7 +689,7 @@ app.get('/api/community/events', auth, async (req, res) => {
     const r = await pool.query(
       `SELECT e.*, (SELECT COUNT(*)::int FROM event_rsvps x WHERE x.event_id = e.id) AS rsvp_count,
               EXISTS(SELECT 1 FROM event_rsvps x WHERE x.event_id = e.id AND x.account_id = $2) AS rsvp_by_me
-       FROM events e WHERE e.academy = $1 AND e.event_date >= NOW() ORDER BY e.event_date ASC`,
+       FROM events e WHERE e.academy = $1 AND e.event_date >= NOW() - INTERVAL '1 hour' ORDER BY e.event_date ASC`,
       [displayAcademy(me.rows[0]), req.user.id]);
     res.json({ events: r.rows.map(e => ({ id: e.id, title: e.title, type: e.type, event_date: e.event_date,
       location: e.location, description: e.description, max_spots: e.max_spots, academy: e.academy,
@@ -734,6 +734,20 @@ app.post('/api/community/events/:id/rsvp', auth, async (req, res) => {
     }
     await pool.query('INSERT INTO event_rsvps (event_id, account_id) VALUES ($1,$2)', [req.params.id, req.user.id]);
     res.json({ ok: true, rsvp: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Excluir evento: só quem criou (ou um moderador) pode apagar — ex.: quando
+// o evento é cancelado (pedido do Pedro em 2026-12-06). As confirmações de
+// presença somem junto (a tabela event_rsvps tem ON DELETE CASCADE).
+app.delete('/api/community/events/:id', auth, async (req, res) => {
+  try {
+    const ev = await pool.query('SELECT id, created_by FROM events WHERE id=$1', [req.params.id]);
+    if (!ev.rows.length) return res.status(404).json({ error: 'Evento não encontrado.' });
+    if (ev.rows[0].created_by !== req.user.id && !req.user.is_moderator)
+      return res.status(403).json({ error: 'Só quem criou o evento pode excluí-lo.' });
+    await pool.query('DELETE FROM events WHERE id=$1', [req.params.id]);
+    res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
