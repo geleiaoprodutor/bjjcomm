@@ -61,6 +61,7 @@ function locationHTML(p) {
 function renderAcademies(filter = '') {
   const list = academies.filter(a => norm(a).includes(norm(filter)));
   const sel = $('pf-academy');
+  const prev = sel.value;
   let html = list.map(a => `<option>${esc(a)}</option>`).join('');
   if (!list.length) html += `<option disabled>Nenhuma academia encontrada — toque em "Outra academia..." abaixo</option>`;
   // "Outra academia..." fica sempre visível no fim: é a saída quando a
@@ -69,8 +70,20 @@ function renderAcademies(filter = '') {
   // a lista ficava vazia e não tinha como salvar o perfil.
   html += `<option>Outra academia...</option>`;
   sel.innerHTML = html;
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
   $('pf-academy-custom').hidden = sel.value !== 'Outra academia...';
   $('pf-academy-location').hidden = sel.value !== 'Outra academia...';
+  // Sugestões embaixo do campo de busca (pedido do Pedro, 2026-12-06): a
+  // pessoa digita e as academias que combinam aparecem numa lista suspensa —
+  // é só tocar para escolher. A lista antiga (um segundo campo embaixo, que
+  // no iPhone abria uma janelinha separada) foi aposentada: o <select>
+  // continua existindo escondido, só guardando a escolha.
+  const box = $('pf-academy-list');
+  if (box) {
+    const items = list.map(a => `<div class="academy-item" data-academy="${esc(a)}">${esc(a)}</div>`).join('');
+    box.innerHTML = (list.length ? items : '<div class="academy-item academy-none">Nenhuma academia encontrada</div>')
+      + '<div class="academy-item academy-other" data-academy="Outra academia...">Outra academia...</div>';
+  }
 }
 async function loadAcademies() {
   try { const d = await api('/api/academies'); academies = d.academies.sort((a, b) => a.localeCompare(b, 'pt-BR')); } catch { academies = []; }
@@ -676,7 +689,23 @@ $('btn-inbox').onclick = async () => {
 // Perfil
 $('pf-birthdate').onchange = () => { $('pf-category').textContent = 'Categoria IBJJF: ' + categoryFromBirthdate($('pf-birthdate').value); };
 $('pf-belt').onchange = updateBeltPreview; $('pf-degree').oninput = updateBeltPreview;
-$('pf-academy-search').oninput = e => renderAcademies(e.target.value);
+function showAcademyList() { const b = $('pf-academy-list'); if (b) b.hidden = false; }
+function hideAcademyList() { const b = $('pf-academy-list'); if (b) b.hidden = true; }
+function pickAcademy(name) {
+  const sel = $('pf-academy');
+  sel.value = name;
+  sel.dispatchEvent(new Event('change'));
+  if (name !== 'Outra academia...') $('pf-academy-search').value = name;
+  hideAcademyList();
+  if (name === 'Outra academia...') $('pf-academy-custom').focus();
+}
+$('pf-academy-search').oninput = e => { renderAcademies(e.target.value); showAcademyList(); };
+$('pf-academy-search').onfocus = () => { renderAcademies($('pf-academy-search').value); showAcademyList(); };
+$('pf-academy-list').addEventListener('mousedown', e => {
+  const item = e.target.closest('[data-academy]');
+  if (item) { e.preventDefault(); pickAcademy(item.dataset.academy); }
+});
+document.addEventListener('mousedown', e => { if (!e.target.closest('.academy-picker')) hideAcademyList(); });
 $('pf-academy').onchange = () => { $('pf-academy-custom').hidden = $('pf-academy').value !== 'Outra academia...'; $('pf-academy-location').hidden = $('pf-academy').value !== 'Outra academia...'; };
 // Foto de perfil com moldura de círculo: arrasta para encaixar e aumenta/diminui.
 let cropImg = null, cropBase = 1, cropScale = 1, cropX = 0, cropY = 0, cropDrag = null;
