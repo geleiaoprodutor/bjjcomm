@@ -715,6 +715,37 @@ $('btn-login').onclick = async () => {
     if (e.message.includes('Confirme')) $('confirm-box').hidden = false;
   }
 };
+
+// Entrar com Google: o botão oficial do Google só aparece quando o
+// servidor tem o Client ID configurado (GET /api/config). Quem entra pelo
+// Google cai na mesma conta do e-mail — sem código de confirmação.
+async function initGoogleButton() {
+    try {
+          const cfg = await api('/api/config');
+          if (!cfg.google_client_id) return;
+          let tries = 0;
+          const wait = setInterval(() => {
+                  tries++;
+                  if (tries > 30) { clearInterval(wait); return; }
+                  if (!window.google || !google.accounts || !google.accounts.id) return;
+                  clearInterval(wait);
+                  google.accounts.id.initialize({
+                            client_id: cfg.google_client_id,
+                            callback: async (resp) => {
+                                        try {
+                                                      const d = await api('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential: resp.credential }) });
+                                                      token = d.token; localStorage.setItem('bjjcomm_token', token);
+                                                      me = await api('/api/me'); me.account.is_moderator = d.is_moderator;
+                                                      if (!me.has_profile) { showProfileForm(); } else showMain();
+                                        } catch (e) { $('auth-msg').textContent = e.message; }
+                            }
+                  });
+                  google.accounts.id.renderButton($('google-btn'), { theme: 'outline', size: 'large', text: 'continue_with', width: 280 });
+          }, 300);
+    } catch {}
+}
+initGoogleButton();
+
 $('btn-confirm').onclick = async () => {
   try {
     const d = await api('/api/auth/confirm', { method: 'POST', body: JSON.stringify({ email: $('auth-email').value, code: $('confirm-code').value }) });
