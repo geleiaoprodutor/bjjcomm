@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5f5f7">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=13">
+<link rel="stylesheet" href="/style.css?v=14">
 </head>
 <body>
 <div id="app">
@@ -20,6 +20,8 @@
     <input id="auth-pass" type="password" placeholder="Senha (mín. 6 caracteres)" autocomplete="current-password">
     <button id="btn-login">Entrar</button>
     <button id="btn-register" class="secondary">Criar conta</button>
+    <div class="auth-or">ou</div>
+        <div id="google-btn"></div>
     <div id="auth-msg" class="msg"></div>
     <div id="confirm-box" hidden>
       <h3>Confirme seu e-mail</h3>
@@ -216,6 +218,7 @@
     </div>
   </div>
 </div>
-<script src="/app.js?v=38"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="/app.js?v=39"></script>
 </body>
 </html>
