@@ -152,6 +152,52 @@ window.showOss = async (kind, id) => {
 $('btn-close-oss').onclick = () => { $('oss-modal').hidden = true; };
 // Tocar no nome/foto de quem deu Oss: fecha a janelinha e abre o perfil da pessoa.
 window.ossGoProfile = (id) => { $('oss-modal').hidden = true; openAthlete(id); };
+// ---------- Notificações (sininho) ----------
+async function loadBellBadge() {
+  if (!token) return;
+  try {
+    const d = await api('/api/notifications');
+    const b = $('bell-badge');
+    if (d.unread > 0) { b.textContent = d.unread; b.hidden = false; } else b.hidden = true;
+  } catch { /* sem sininho se falhar */ }
+}
+function notifText(n) {
+  const nome = n.actor_name ? esc(n.actor_name) : 'Alguém';
+  if (n.type === 'oss_post') return `<b>${nome}</b> deu Oss no seu treino 🥋`;
+  if (n.type === 'oss_entry') return `<b>${nome}</b> deu Oss no seu vídeo do desafio 🥋`;
+  if (n.type === 'comment') return `<b>${nome}</b> comentou: “${esc(n.text || '')}”`;
+  if (n.type === 'follow') return `<b>${nome}</b> começou a te seguir`;
+  return `<b>${nome}</b> interagiu com você`;
+}
+window.openNotifications = async () => {
+  $('screen-main').hidden = true;
+  $('screen-follows').hidden = true;
+  $('athlete-view').hidden = true;
+  $('screen-notifications').hidden = false;
+  window.scrollTo(0, 0);
+  const list = $('notifications-list');
+  list.innerHTML = '<p class="muted">Carregando…</p>';
+  try {
+    const d = await api('/api/notifications');
+    list.innerHTML = d.notifications.length ? d.notifications.map(n => `
+      <div class="notif-row${n.read_at ? '' : ' unread'}" onclick="notifGo('${n.type}', ${n.actor_id || 0})">
+        ${n.actor_photo ? `<img class="avatar" src="${n.actor_photo}">` : '<div class="avatar"></div>'}
+        <div><div>${notifText(n)}</div><span class="muted">${new Date(n.created_at).toLocaleString('pt-BR')}</span></div>
+      </div>`).join('') : '<p class="muted">Nenhuma notificação por aqui. Quando alguém der Oss, comentar ou te seguir, aparece aqui.</p>';
+    await api('/api/notifications/read', { method: 'POST' });
+    $('bell-badge').hidden = true;
+  } catch (e) { list.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+};
+window.closeNotifications = () => { $('screen-notifications').hidden = true; $('screen-main').hidden = false; };
+window.notifGo = (type, actorId) => {
+  $('screen-notifications').hidden = true;
+  if (type === 'follow' && actorId) { openAthlete(actorId); return; }
+  if (type === 'oss_entry') { $('screen-main').hidden = false; document.querySelector('nav button[data-tab="community"]').click(); return; }
+  if (me?.account?.id) { openAthlete(me.account.id); return; }
+  $('screen-main').hidden = false;
+};
+$('btn-bell').onclick = () => openNotifications();
+$('btn-back-notifications').onclick = () => closeNotifications();
 // Comentários: só quem segue o atleta pode comentar.
 window.toggleComments = async (id, btn) => {
   // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
@@ -629,9 +675,10 @@ function closeFollowsList() {
 }
 
 function showMain() {
-  $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false;
+  $('screen-auth').hidden = true; $('screen-profile').hidden = true; $('screen-main').hidden = false; $('btn-logout').hidden = false; $('btn-bell').hidden = false;
   $('who').textContent = me?.profile ? `${me.profile.name} · ${me.profile.category}` : '';
   loadFeeds();
+  loadBellBadge();
   currentFollows = null;
   $('screen-follows').hidden = true;
   $('athlete-view').hidden = true;
@@ -690,6 +737,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active')); b.classList.add('active');
   ['foryou', 'community', 'search', 'challenges', 'moderation', 'profile'].forEach(t => { $('tab-' + t).hidden = t !== b.dataset.tab; });
   $('athlete-view').hidden = true;
+  $('screen-notifications').hidden = true;
   hideFollowsScreen();
 });
 $('btn-logout').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} token = ''; localStorage.removeItem('bjjcomm_token'); me = null; location.reload(); };
