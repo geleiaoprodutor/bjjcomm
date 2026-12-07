@@ -803,14 +803,14 @@ app.post('/api/posts/:id/oss', auth, async (req, res) => {
 // Quem deu Oss no post (nome, apelido e foto de quem deu).
 app.get('/api/posts/:id/oss', auth, async (req, res) => {
   const r = await pool.query(
-    `SELECT pr.name, pr.nickname, pr.photo_data FROM post_likes l
+    `SELECT pr.account_id, pr.name, pr.nickname, pr.photo_data FROM post_likes l
      JOIN profiles pr ON pr.account_id = l.account_id WHERE l.post_id=$1 ORDER BY pr.name`, [req.params.id]);
   res.json({ people: r.rows });
 });
 // Quem deu Oss no vídeo do desafio.
 app.get('/api/challenge-entries/:id/oss', auth, async (req, res) => {
   const r = await pool.query(
-    `SELECT pr.name, pr.nickname, pr.photo_data FROM entry_likes l
+    `SELECT pr.account_id, pr.name, pr.nickname, pr.photo_data FROM entry_likes l
      JOIN profiles pr ON pr.account_id = l.account_id WHERE l.entry_id=$1 ORDER BY pr.name`, [req.params.id]);
   res.json({ people: r.rows });
 });
