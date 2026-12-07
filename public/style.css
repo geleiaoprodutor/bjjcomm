@@ -102,3 +102,6 @@ div.fc{cursor:default}
 .academy-item:last-child{border-bottom:none}
 .academy-other{color:#c8102e;font-weight:600}
 .academy-none{color:#8a8a8e;cursor:default}
+
+.auth-or{text-align:center;color:#8a8a8e;font-size:13px;margin:12px 0 8px}
+#google-btn{display:flex;justify-content:center;margin-bottom:8px;min-height:40px}
