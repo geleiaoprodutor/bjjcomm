@@ -210,6 +210,17 @@ async function initDb() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (challenge_id, account_id)
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS notifications (
+    id SERIAL PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    actor_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    post_id INTEGER,
+    entry_id INTEGER,
+    text TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    read_at TIMESTAMPTZ
+  )`);
 }
 const MONTH_NAMES_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 // Troféus: roda quando alguém abre o app (sem serviço externo de agenda).
@@ -379,6 +390,27 @@ async function postsWithMeta(accountId, whereSql, params) {
     athlete: publicProfileRow(row)
   }));
 }
+// Notificações internas (o sininho): avisa o dono quando alguém dá Oss,
+// comenta ou começa a seguir. Nunca pode derrubar a ação principal.
+async function notify(recipientId, actorId, type, postId, entryId, text) {
+  if (!recipientId || String(recipientId) === String(actorId)) return;
+  try {
+    await pool.query('INSERT INTO notifications (account_id, actor_id, type, post_id, entry_id, text) VALUES ($1,$2,$3,$4,$5,$6)',
+      [recipientId, actorId, type, postId || null, entryId || null, text || null]);
+  } catch { /* ignora: a ação principal já aconteceu */ }
+}
+app.get('/api/notifications', auth, async (req, res) => {
+  const r = await pool.query(
+    `SELECT n.*, pr.name AS actor_name, pr.nickname AS actor_nickname, pr.photo_data AS actor_photo
+     FROM notifications n LEFT JOIN profiles pr ON pr.account_id = n.actor_id
+     WHERE n.account_id = $1 ORDER BY n.created_at DESC LIMIT 30`, [req.user.id]);
+  const u = await pool.query('SELECT COUNT(*)::int AS n FROM notifications WHERE account_id=$1 AND read_at IS NULL', [req.user.id]);
+  res.json({ notifications: r.rows, unread: u.rows[0].n });
+});
+app.post('/api/notifications/read', auth, async (req, res) => {
+  await pool.query('UPDATE notifications SET read_at = NOW() WHERE account_id=$1 AND read_at IS NULL', [req.user.id]);
+  res.json({ ok: true });
+});
 async function sendEmail(to, subject, text) {
   // Sem RESEND_API_KEY: NÃO inventa entrega.
   if (!process.env.RESEND_API_KEY) return { delivered: false, test_inbox: true };
@@ -620,7 +652,8 @@ app.get('/api/athletes/:id/followers', auth, async (req, res) => {
 
 app.post('/api/follow/:id', auth, async (req, res) => {
   if (String(req.params.id) === String(req.user.id)) return res.status(400).json({ error: 'Você não pode seguir a si mesmo.' });
-  await pool.query('INSERT INTO follows (follower_id, followed_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.id]);
+  const ins = await pool.query('INSERT INTO follows (follower_id, followed_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.id]);
+  if (ins.rowCount) await notify(req.params.id, req.user.id, 'follow', null, null, null);
   res.json({ ok: true, following: true });
 });
 app.delete('/api/follow/:id', auth, async (req, res) => {
@@ -791,11 +824,11 @@ app.delete('/api/community/events/:id', auth, async (req, res) => {
 });
 
 app.post('/api/posts/:id/oss', auth, async (req, res) => {
-  const p = await pool.query('SELECT id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
+  const p = await pool.query('SELECT id, account_id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active']);
   if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
   const has = await pool.query('SELECT 1 FROM post_likes WHERE account_id=$1 AND post_id=$2', [req.user.id, req.params.id]);
   if (has.rows.length) await pool.query('DELETE FROM post_likes WHERE account_id=$1 AND post_id=$2', [req.user.id, req.params.id]);
-  else await pool.query('INSERT INTO post_likes (account_id, post_id) VALUES ($1,$2)', [req.user.id, req.params.id]);
+  else { await pool.query('INSERT INTO post_likes (account_id, post_id) VALUES ($1,$2)', [req.user.id, req.params.id]); await notify(p.rows[0].account_id, req.user.id, 'oss_post', req.params.id, null, null); }
   const n = await pool.query('SELECT COUNT(*)::int AS n FROM post_likes WHERE post_id=$1', [req.params.id]);
   res.json({ ok: true, oss_count: n.rows[0].n, oss_by_me: !has.rows.length });
 });
@@ -837,6 +870,8 @@ app.post('/api/posts/:id/comments', auth, async (req, res) => {
   if (!can.rows.length && String(p.rows[0].account_id) !== String(req.user.id))
     return res.status(403).json({ error: 'Só quem segue o atleta pode comentar.' });
   const r = await pool.query('INSERT INTO comments (post_id, account_id, text) VALUES ($1,$2,$3) RETURNING id', [req.params.id, req.user.id, text]);
+  await notify(p.rows[0].account_id, req.user.id, 'comment', req.params.id, null, text.slice(0, 80));
+  
   res.json({ ok: true, id: r.rows[0].id });
 });
 app.delete('/api/comments/:id', auth, async (req, res) => {
@@ -978,7 +1013,10 @@ app.post('/api/challenges/:id/entries', auth, async (req, res) => {
 app.post('/api/challenge-entries/:id/oss', auth, async (req, res) => {
   const has = await pool.query('SELECT 1 FROM entry_likes WHERE account_id=$1 AND entry_id=$2', [req.user.id, req.params.id]);
   if (has.rows.length) await pool.query('DELETE FROM entry_likes WHERE account_id=$1 AND entry_id=$2', [req.user.id, req.params.id]);
-  else await pool.query('INSERT INTO entry_likes (account_id, entry_id) VALUES ($1,$2)', [req.user.id, req.params.id]);
+  else { await pool.query('INSERT INTO entry_likes (account_id, entry_id) VALUES ($1,$2)', [req.user.id, req.params.id]);
+    const e0 = await pool.query('SELECT account_id FROM challenge_entries WHERE id=$1', [req.params.id]);
+    if (e0.rows.length) await notify(e0.rows[0].account_id, req.user.id, 'oss_entry', null, req.params.id, null);
+  }
   const n = await pool.query('SELECT COUNT(*)::int AS n FROM entry_likes WHERE entry_id=$1', [req.params.id]);
   res.json({ ok: true, oss_count: n.rows[0].n, oss_by_me: !has.rows.length });
 });
