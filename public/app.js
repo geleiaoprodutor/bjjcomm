@@ -110,8 +110,8 @@ function postCard(p, hideFollow) {
     <p>${p.kind === 'trophy' ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
     ${p.kind === 'trophy' ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
     <p class="muted">${p.start_time ? 'Início do treino: ' + new Date(p.start_time).toLocaleString('pt-BR') + ' · ' : ''}Postado em ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
-    <button onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
-    ${p.oss_count ? `<button class="link" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
+    <button data-oss-post="${p.id}" onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
+    ${p.oss_count ? `<button class="link" data-oss-who="post-${p.id}" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
     <button class="secondary comment-toggle" data-post="${p.id}" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
     <div class="comments" data-post="${p.id}" hidden></div>
     ${me && !hideFollow && p.account_id !== me.account.id ? (p.following ? `<button class="secondary" onclick="unfollowAthlete(${p.account_id})">Seguindo ✓</button>` : `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>`) : ''}
@@ -136,8 +136,8 @@ function entryCard(e) {
     <p class="muted">🎥 Vídeo do desafio: ${esc(e.challenge_title || '')}</p>
     ${e.video_data ? `<video src="${e.video_data}" controls></video>` : ''}
     <p class="muted">Postado em ${new Date(e.created_at).toLocaleString('pt-BR')}</p>
-    <button onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button>
-    ${e.oss_count ? `<button class="link" onclick="showOss('entry', ${e.id})">Ver quem deu Oss</button>` : ''}
+    <button data-oss-entry="${e.id}" onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button>
+    ${e.oss_count ? `<button class="link" data-oss-who="entry-${e.id}" onclick="showOss('entry', ${e.id})">Ver quem deu Oss</button>` : ''}
   </article>`;
 }
 // Quem deu Oss (abre a janelinha com os nomes).
@@ -189,7 +189,31 @@ window.deleteComment = async (cid, pid, btn) => {
   try { await api(`/api/comments/${cid}`, { method: 'DELETE' }); loadComments(pid, btn.closest('.comments')); } catch (e) { alert(e.message); }
 };
 window.modAcademy = async (id, action) => { try { await api(`/api/moderation/academy-requests/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
-window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
+// Oss: o dado é um só no servidor, mas o mesmo post aparece em vários
+// lugares da tela (Tatame, Comunidade e perfil) e cada lugar tem o seu
+// botão. Ao dar ou tirar o Oss, atualiza TODOS os botões daquele post —
+// antes só o botão clicado mudava, e nos outros lugares parecia que o
+// Oss não tinha ido (mesmo problema que os comentários tiveram).
+function syncOssButtons(kind, id, d) {
+    const attr = kind === 'entry' ? 'data-oss-entry' : 'data-oss-post';
+  const label = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`;
+  document.querySelectorAll(`[${attr}="${id}"]`).forEach(b => {
+      b.textContent = label;
+    const card = b.closest('.post');
+    if (!card) return;
+    let who = card.querySelector(`[data-oss-who="${kind}-${id}"]`);
+    if (d.oss_count > 0 && !who) {
+        who = document.createElement('button');
+      who.className = 'link';
+      who.setAttribute('data-oss-who', `${kind}-${id}`);
+      who.setAttribute('onclick', `showOss('${kind}', ${id})`);
+      who.textContent = 'Ver quem deu Oss';
+      b.after(who);
+    }
+    if (d.oss_count === 0 && who) who.remove();
+  });
+}
+window.ossPost = async (id, btn) => { try { const d = await api(`/api/posts/${id}/oss`, { method: 'POST' }); syncOssButtons('post', id, d); } catch (e) { alert(e.message); } };
 window.followAthlete = async (id, btn) => { try { await api(`/api/follow/${id}`, { method: 'POST' }); if (btn) btn.textContent = 'Seguindo ✓'; afterFollowChange(); } catch (e) { alert(e.message); } };
 window.unfollowAthlete = async (id) => { try { await api(`/api/follow/${id}`, { method: 'DELETE' }); afterFollowChange(); } catch (e) { alert(e.message); } };
 async function afterFollowChange() {
@@ -499,7 +523,7 @@ window.sendChallenge = async (cid) => {
   const data = await fileToDataUrl(f);
   try { await api(`/api/challenges/${cid}/entries`, { method: 'POST', body: JSON.stringify({ video_data: data, title: f.name }) }); alert('Vídeo enviado! Ele já está na Comunidade da sua academia.'); loadFeeds(); } catch (e) { alert(e.message); }
 };
-window.ossEntry = async (id, btn) => { try { const d = await api(`/api/challenge-entries/${id}/oss`, { method: 'POST' }); btn.textContent = `${d.oss_by_me ? 'Oss! ✓' : 'Oss'} (${d.oss_count})`; } catch (e) { alert(e.message); } };
+window.ossEntry = async (id, btn) => { try { const d = await api(`/api/challenge-entries/${id}/oss`, { method: 'POST' }); syncOssButtons('entry', id, d); } catch (e) { alert(e.message); } };
 window.modAction = async (id, action) => { try { await api(`/api/moderation/posts/${id}/${action}`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
 window.postTrophy = async (id) => { try { await api(`/api/trophies/${id}/post`, { method: 'POST' }); alert('Troféu postado no seu feed! 🏆'); loadFeeds(); } catch (e) { alert(e.message); } };
 window.dismissTrophy = async (id) => { try { await api(`/api/trophies/${id}/dismiss`, { method: 'POST' }); loadFeeds(); } catch (e) { alert(e.message); } };
