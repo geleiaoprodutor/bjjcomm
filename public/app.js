@@ -145,11 +145,13 @@ window.showOss = async (kind, id) => {
   const path = kind === 'entry' ? `/api/challenge-entries/${id}/oss` : `/api/posts/${id}/oss`;
   try {
     const d = await api(path);
-    $('oss-list').innerHTML = d.people.map(p => `<div class="follows-row"><div class="post-head">${p.photo_data ? `<img class="avatar" src="${p.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(p.name)}</b> ${p.nickname ? `“${esc(p.nickname)}”` : ''}</div></div></div>`).join('') || '<p class="muted">Ninguém ainda.</p>';
+    $('oss-list').innerHTML = d.people.map(p => `<div class="follows-row"><div class="post-head" onclick="ossGoProfile(${p.account_id})">${p.photo_data ? `<img class="avatar" src="${p.photo_data}">` : '<div class="avatar"></div>'}<div><b>${esc(p.name)}</b> ${p.nickname ? `“${esc(p.nickname)}”` : ''}</div></div></div>`).join('') || '<p class="muted">Ninguém ainda.</p>';
     $('oss-modal').hidden = false;
   } catch (e) { alert(e.message); }
 };
 $('btn-close-oss').onclick = () => { $('oss-modal').hidden = true; };
+// Tocar no nome/foto de quem deu Oss: fecha a janelinha e abre o perfil da pessoa.
+window.ossGoProfile = (id) => { $('oss-modal').hidden = true; openAthlete(id); };
 // Comentários: só quem segue o atleta pode comentar.
 window.toggleComments = async (id, btn) => {
   // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
