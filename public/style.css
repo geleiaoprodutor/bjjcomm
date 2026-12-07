@@ -58,6 +58,9 @@ div.fc{cursor:default}
 .fc b{font-size:18px}
 .fc span{font-size:13px;color:#6e6e73}
 .follows-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #e5e5ea}
+.bell-badge{background:#c8102e;color:#fff;border-radius:999px;font-size:11px;font-weight:700;padding:1px 6px;margin-left:4px;vertical-align:top}
+.notif-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #e5e5ea;cursor:pointer}
+.notif-row.unread{background:#fdf0f2}
 .follows-row .post-head{flex:1;margin:0}
 .follows-row button{width:auto;padding:8px 14px;margin:0;flex:none}
 
