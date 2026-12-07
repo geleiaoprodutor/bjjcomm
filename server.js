@@ -459,6 +459,45 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Config pública do app (o Client ID do Google não é segredo: ele aparece
+// no botão de login no navegador de qualquer visitante).
+app.get('/api/config', (req, res) => {
+    res.json({ google_client_id: process.env.GOOGLE_CLIENT_ID || '' });
+});
+
+// Entrar com Google: o navegador manda o ID token que o botão oficial do
+// Google gerou; o servidor valida o token direto com o Google (audiência =
+// nosso Client ID, e-mail verificado) e entra na conta daquele e-mail —
+// criando a conta já confirmada se for a primeira vez.
+app.post('/api/auth/google', async (req, res) => {
+    try {
+          const clientId = process.env.GOOGLE_CLIENT_ID || '';
+          if (!clientId) return res.status(503).json({ error: 'Login com Google ainda não está ativo.' });
+          const credential = String((req.body || {}).credential || '');
+          if (!credential) return res.status(400).json({ error: 'Credencial do Google não recebida.' });
+          const vr = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential));
+          if (!vr.ok) return res.status(401).json({ error: 'Não foi possível validar o login do Google.' });
+          const info = await vr.json();
+          if (info.aud !== clientId) return res.status(401).json({ error: 'Credencial do Google inválida.' });
+          if (info.email_verified !== 'true' && info.email_verified !== true)
+                  return res.status(401).json({ error: 'O e-mail dessa conta Google não está verificado.' });
+          const em = String(info.email || '').toLowerCase().trim();
+          if (!em) return res.status(401).json({ error: 'O Google não informou o e-mail.' });
+          let r = await pool.query('SELECT * FROM accounts WHERE email=$1', [em]);
+          if (!r.rows.length) {
+                  const pending = await pool.query('SELECT 1 FROM pending_moderators WHERE email=$1', [em]);
+                  await pool.query('INSERT INTO accounts (email, password_hash, confirmed, is_moderator) VALUES ($1,$2,TRUE,$3)',
+                                           [em, hashPassword(crypto.randomBytes(32).toString('hex')), pending.rows.length > 0]);
+                  r = await pool.query('SELECT * FROM accounts WHERE email=$1', [em]);
+          } else if (!r.rows[0].confirmed) {
+                  await pool.query('UPDATE accounts SET confirmed = TRUE WHERE email=$1', [em]);
+          }
+          const token = crypto.randomBytes(32).toString('hex');
+          await pool.query("INSERT INTO sessions (account_id, token, expires_at) VALUES ($1,$2, NOW() + INTERVAL '30 days')", [r.rows[0].id, token]);
+          res.json({ ok: true, token, is_moderator: r.rows[0].is_moderator });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/auth/logout', auth, async (req, res) => {
   const token = String(req.headers.authorization || '').replace(/^Bearer /i, '');
   await pool.query('DELETE FROM sessions WHERE token=$1', [token]);
