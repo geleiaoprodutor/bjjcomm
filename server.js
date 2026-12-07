@@ -1182,12 +1182,15 @@ app.post('/api/posts/:id/report', auth, async (req, res) => {
 });
 
 app.get('/api/moderation/stats', auth, requireModerator, async (req, res) => {
-  const acc = (await pool.query('SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE confirmed)::int AS confirmed FROM accounts')).rows[0];
+  const acc = (await pool.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE confirmed)::int AS confirmed,
+      COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date - 1)::int AS new_yesterday,
+          COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date)::int AS new_today
+              FROM accounts`)).rows[0];
   const prof = (await pool.query('SELECT COUNT(*)::int AS n FROM profiles')).rows[0];
   const posts = (await pool.query(`SELECT COUNT(*)::int AS trainings, COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS rolls_month FROM posts WHERE status='active'`)).rows[0];
   const vids = (await pool.query(`SELECT COUNT(*)::int AS n FROM challenge_entries WHERE status='active'`)).rows[0];
   const reps = (await pool.query('SELECT COUNT(*)::int AS n FROM reports')).rows[0];
-  res.json({ accounts: acc.total, confirmed: acc.confirmed, profiles: prof.n, trainings: posts.trainings, rolls_month: posts.rolls_month, videos: vids.n, reports: reps.n });
+  res.json({ accounts: acc.total, confirmed: acc.confirmed, profiles: prof.n, trainings: posts.trainings, rolls_month: posts.rolls_month, videos: vids.n, reports: reps.n, new_accounts_yesterday: acc.new_yesterday, new_accounts_today: acc.new_today });
 });
 app.get('/api/moderation/queue', auth, requireModerator, async (req, res) => {
   const r = await pool.query(
