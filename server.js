@@ -1250,6 +1250,9 @@ app.post('/api/moderation/academy-requests/:id/reject', auth, requireModerator, 
 });
 
 // ---------- SPA fallback ----------
+// Página pública da Política de Privacidade (o Google exige o link para
+// publicar o login com Google; as lojas de aplicativo também vão pedir).
+app.get('/privacidade', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacidade.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 initDb().then(() => {
