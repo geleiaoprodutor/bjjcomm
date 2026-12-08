@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5f5f7">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=15">
+<link rel="stylesheet" href="/style.css?v=16">
 </head>
 <body>
 <div id="app">
@@ -224,8 +224,15 @@
       <button id="btn-close-oss" class="secondary">Fechar</button>
     </div>
   </div>
+  <!-- Foto ampliada (zoom) -->
+  <div id="photo-modal" class="modal" hidden>
+    <div class="modal-card">
+      <img id="photo-zoom-img" class="photo-zoom" src="" alt="Foto ampliada">
+      <button id="btn-close-photo" class="secondary">Fechar</button>
+    </div>
+  </div>
 </div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="/app.js?v=41"></script>
+  <script src="/app.js?v=42"></script>
 </body>
 </html>
