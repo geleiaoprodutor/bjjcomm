@@ -20,6 +20,9 @@ nav button.active{background:#c8102e;color:#ffffff}
 .search-box input{border:none;margin:0;background:none}
 .post{position:relative}
 .post img.post-photo{width:100%;border-radius:12px;max-height:420px;object-fit:cover}
+img.post-photo{cursor:pointer}
+.avatar-lg{cursor:pointer}
+.photo-zoom{max-width:100%;max-height:75vh;display:block;margin:0 auto 10px;border-radius:8px}
 .post-head{display:flex;gap:10px;align-items:center;margin-bottom:8px;cursor:pointer}
 .avatar{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#d1d1d6}
 .avatar-lg{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;margin:8px 0;background:#d1d1d6}
