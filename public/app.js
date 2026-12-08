@@ -11,6 +11,27 @@ async function api(path, opts = {}) {
   return d;
 }
 function fileToDataUrl(file) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); }); }
+function mediaUrl(src) { if (!src) return src; return src.startsWith('data:') ? src : src + (src.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(token); }
+// Encolhe a foto do treino antes de enviar (máx. 1280px, JPEG): foto de
+// celular pesa vários MB e deixava o feed pesado pra todo mundo.
+function photoFileToDataUrl(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 1280; let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (w > max || h > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/jpeg', 0.82));
+      } catch { URL.revokeObjectURL(url); fileToDataUrl(file).then(resolve); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fileToDataUrl(file).then(resolve); };
+    img.src = url;
+  });
+}
 function categoryFromBirthdate(bd) {
   if (!bd) return '';
   const b = new Date(bd), n = new Date(); let a = n.getFullYear() - b.getFullYear();
@@ -105,8 +126,8 @@ function postCard(p, hideFollow) {
       <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
       ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
-    ${p.photo_data ? `<img class="post-photo" src="${p.photo_data}" onclick="zoomPhoto(this.src)">` : ''}
-    ${p.video_data ? `<video src="${p.video_data}" controls></video>` : ''}
+    ${p.photo_data ? `<img class="post-photo" src="${mediaUrl(p.photo_data)}" onclick="zoomPhoto(this.src)">` : ''}
+    ${p.video_data ? `<video src="${mediaUrl(p.video_data)}" controls></video>` : ''}
     <p>${p.kind === 'trophy' ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
     ${p.kind === 'trophy' ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
     <p class="muted">${p.start_time ? 'Início do treino: ' + new Date(p.start_time).toLocaleString('pt-BR') + ' · ' : ''}Postado em ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
@@ -134,7 +155,7 @@ function entryCard(e) {
       ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
     <p class="muted">🎥 Vídeo do desafio: ${esc(e.challenge_title || '')}</p>
-    ${e.video_data ? `<video src="${e.video_data}" controls></video>` : ''}
+    ${e.video_data ? `<video src="${mediaUrl(e.video_data)}" controls></video>` : ''}
     <p class="muted">Postado em ${new Date(e.created_at).toLocaleString('pt-BR')}</p>
     <button data-oss-entry="${e.id}" onclick="ossEntry(${e.id}, this)">${e.oss_by_me ? 'Oss! ✓' : 'Oss'} (${e.oss_count})</button>
     ${e.oss_count ? `<button class="link" data-oss-who="entry-${e.id}" onclick="showOss('entry', ${e.id})">Ver quem deu Oss</button>` : ''}
@@ -909,7 +930,7 @@ $('btn-post').onclick = async () => {
         if (f.size > 18 * 1024 * 1024) return alert('Esse vídeo está muito pesado. Tente um vídeo mais curto ou em qualidade menor.');
         body.video_data = await fileToDataUrl(f);
       } else {
-        body.photo_data = await fileToDataUrl(f);
+        body.photo_data = await photoFileToDataUrl(f);
       }
     await api('/api/posts', { method: 'POST', body: JSON.stringify(body) });
     $('post-msg').textContent = 'Treino postado!'; $('post-msg').className = 'msg ok'; loadFeeds();
