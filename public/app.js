@@ -105,7 +105,7 @@ function postCard(p, hideFollow) {
       <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
       ${beltHTML(a.belt, a.belt_degree, true)}</div>
     </div>
-    ${p.photo_data ? `<img class="post-photo" src="${p.photo_data}">` : ''}
+    ${p.photo_data ? `<img class="post-photo" src="${p.photo_data}" onclick="zoomPhoto(this.src)">` : ''}
     ${p.video_data ? `<video src="${p.video_data}" controls></video>` : ''}
     <p>${p.kind === 'trophy' ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
     ${p.kind === 'trophy' ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
@@ -198,6 +198,10 @@ window.notifGo = (type, actorId) => {
 };
 $('btn-bell').onclick = () => openNotifications();
 $('btn-back-notifications').onclick = () => closeNotifications();
+// ---------- Zoom de foto (tocar numa foto abre ela grande) ----------
+window.zoomPhoto = (src) => { if (!src) return; $('photo-zoom-img').src = src; $('photo-modal').hidden = false; };
+$('btn-close-photo').onclick = () => { $('photo-modal').hidden = true; };
+$('photo-modal').onclick = (e) => { if (e.target === $('photo-modal')) $('photo-modal').hidden = true; };
 // Comentários: só quem segue o atleta pode comentar.
 window.toggleComments = async (id, btn) => {
   // A caixa é achada a partir do botão clicado, não pelo id: o mesmo post
@@ -299,7 +303,7 @@ window.openAthlete = async (id) => {
     window.scrollTo(0, 0);
     $('athlete-detail').innerHTML = `
       <div class="profile-top">
-        ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
+        ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}" onclick="zoomPhoto(this.src)">` : '<div class="avatar-lg" style="background:#333"></div>'}
         ${followCountsHTML(d.athlete.account_id, d.stats.trainings, d.followers_count, d.following_count, id)}
       </div>
       <h2>${esc(d.athlete.name)}${verifiedBadge(d.athlete)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
@@ -552,7 +556,7 @@ async function loadFeeds() {
       const q = await api('/api/moderation/queue');
       $('mod-queue').innerHTML = q.queue.map(item => `
         <div class="card"><p><b>${esc(item.name)}</b> — ${item.report_count} denúncia(s)</p>
-        ${item.photo_data ? `<img class="post-photo" src="${item.photo_data}">` : ''}
+        ${item.photo_data ? `<img class="post-photo" src="${item.photo_data}" onclick="zoomPhoto(this.src)">` : ''}
         <p class="muted">${(item.reports || []).map(r => `${esc(r.reason)} (por ${esc(r.reporter || '?')})`).join(' · ')}</p>
         <button onclick="modAction(${item.id}, 'hide')">Ocultar</button>
         <button class="secondary" onclick="modAction(${item.id}, 'unhide')">Mostrar de novo</button>
@@ -689,7 +693,7 @@ function showMain() {
     api('/api/athletes/' + me.account.id).then(d => {
       $('my-profile').innerHTML = `<div class="card">
         <div class="profile-top">
-          ${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}">` : '<div class="avatar-lg" style="background:#333"></div>'}
+          ${me.profile.photo_data ? `<img class="avatar-lg" src="${me.profile.photo_data}" onclick="zoomPhoto(this.src)">` : '<div class="avatar-lg" style="background:#333"></div>'}
           ${followCountsHTML(me.account.id, d.stats.trainings, d.followers_count, d.following_count, 'mine')}
         </div>
         <h3>${esc(me.profile.name)}${verifiedBadge(me.profile)} ${me.profile.nickname ? `“${esc(me.profile.nickname)}”` : ''}</h3><p>${esc(me.profile.category)}</p>${beltHTML(me.profile.belt, me.profile.belt_degree)}${me.profile.bio ? `<p class="bio">“${esc(me.profile.bio)}”</p>` : ''}${locationHTML(me.profile) ? `<p class="muted">📍 ${locationHTML(me.profile)}</p>` : ''}<p>${esc(me.profile.academy)} · Mestre/professor: ${esc(me.profile.professor)}</p><div class="stats"><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div><button class="btn-edit-profile" onclick="showProfileForm()">✏️ Editar perfil</button></div>`;
