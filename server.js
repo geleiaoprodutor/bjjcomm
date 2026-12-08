@@ -381,7 +381,7 @@ async function postsWithMeta(accountId, whereSql, params) {
      WHERE p.status = 'active' ${whereSql}
      ORDER BY p.created_at DESC LIMIT 100`, params);
   return r.rows.map(row => ({
-    id: row.id, account_id: row.account_id, photo_data: row.post_photo_data, video_data: row.video_data, kind: row.kind, note: row.note,
+    id: row.id, account_id: row.account_id, photo_data: row.post_photo_data ? '/api/media/post/' + row.id + '/photo' : null, video_data: row.video_data ? '/api/media/post/' + row.id + '/video' : null, kind: row.kind, note: row.note,
     rolls: row.rolls, minutes_per_roll: row.minutes_per_roll,
     total_roll_minutes: row.rolls * row.minutes_per_roll,
     duration_minutes: row.duration_minutes, start_time: row.start_time, gi: row.gi,
@@ -721,7 +721,7 @@ app.get('/api/feed/community', auth, async (req, res) => {
      ORDER BY e.created_at DESC`,
     [req.user.id, ac.academy, ac.academy_custom]);
   const entries = en.rows.map(row => ({
-    id: row.id, account_id: row.account_id, video_data: row.video_data, title: row.title,
+    id: row.id, account_id: row.account_id, video_data: row.video_data ? '/api/media/entry/' + row.id + '/video' : null, title: row.title,
     challenge_title: row.challenge_title, created_at: row.created_at,
     oss_count: row.oss_count, oss_by_me: row.oss_by_me, athlete: publicProfileRow(row)
   }));
@@ -999,7 +999,7 @@ app.get('/api/challenges', auth, async (req, res) => {
               EXISTS(SELECT 1 FROM entry_likes l WHERE l.entry_id = e.id AND l.account_id = $2) AS oss_by_me
        FROM challenge_entries e JOIN profiles pr ON pr.account_id = e.account_id
        WHERE e.challenge_id = $1 AND e.status='active' ORDER BY oss_count DESC, e.created_at ASC`, [c.id, req.user.id]);
-    out.push({ ...c, entries: e.rows });
+    out.push({ ...c, entries: e.rows.map(row => ({ ...row, video_data: row.video_data ? '/api/media/entry/' + row.id + '/video' : null })) });
   }
   res.json({ challenges: out });
 });
@@ -1293,6 +1293,41 @@ app.post('/api/moderation/academy-requests/:id/reject', auth, requireModerator, 
 // ---------- SPA fallback ----------
 // Página pública da Política de Privacidade (o Google exige o link para
 // publicar o login com Google; as lojas de aplicativo também vão pedir).
+// ---------- mídia (foto/vídeo) fora do feed ----------
+// O feed manda só o endereço da foto/vídeo; o arquivo vem separado, com o
+// token da sessão na URL (?t=), porque a tag <img>/<video> não manda o
+// cabeçalho de login. Assim o feed fica leve mesmo com fotos grandes.
+async function mediaAuth(req, res, next) {
+  try {
+    const t = String(req.query.t || '');
+    if (!t) return res.status(401).end();
+    const r = await pool.query('SELECT a.id FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = $1 AND s.expires_at > NOW()', [t]);
+    if (!r.rows.length) return res.status(401).end();
+    next();
+  } catch { res.status(500).end(); }
+}
+function sendDataUrl(res, dataUrl) {
+  const m = /^data:([^;]+);base64,([\s\S]*)$/.exec(dataUrl || '');
+  if (!m) return res.status(404).end();
+  res.set('Content-Type', m[1]);
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.send(Buffer.from(m[2], 'base64'));
+}
+app.get('/api/media/post/:id/photo', mediaAuth, async (req, res) => {
+  try { const r = await pool.query('SELECT photo_data FROM posts WHERE id=$1', [req.params.id]);
+    if (!r.rows.length || !r.rows[0].photo_data) return res.status(404).end();
+    sendDataUrl(res, r.rows[0].photo_data); } catch { res.status(500).end(); }
+});
+app.get('/api/media/post/:id/video', mediaAuth, async (req, res) => {
+  try { const r = await pool.query('SELECT video_data FROM posts WHERE id=$1', [req.params.id]);
+    if (!r.rows.length || !r.rows[0].video_data) return res.status(404).end();
+    sendDataUrl(res, r.rows[0].video_data); } catch { res.status(500).end(); }
+});
+app.get('/api/media/entry/:id/video', mediaAuth, async (req, res) => {
+  try { const r = await pool.query('SELECT video_data FROM challenge_entries WHERE id=$1', [req.params.id]);
+    if (!r.rows.length || !r.rows[0].video_data) return res.status(404).end();
+    sendDataUrl(res, r.rows[0].video_data); } catch { res.status(500).end(); }
+});
 app.get('/privacidade', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacidade.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
