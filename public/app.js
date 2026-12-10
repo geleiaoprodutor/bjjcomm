@@ -12,6 +12,17 @@ async function api(path, opts = {}) {
 }
 function fileToDataUrl(file) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); }); }
 function mediaUrl(src) { if (!src) return src; return src.startsWith('data:') ? src : src + (src.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(token); }
+window.inviteTrainingPartnerWhatsApp = () => {
+  try {
+    const p = me?.profile || {};
+    const name = String(p.name || '').trim();
+    const academy = String(p.academy || '').trim();
+    const who = name ? `Oss! Aqui é ${name}. ` : 'Oss! ';
+    const team = academy ? ` e acompanhar a galera da ${academy}` : ' e acompanhar a comunidade do Jiu-Jitsu';
+    const text = `${who}Tô usando o BJJComm pra registrar meus treinos${team}. Entra também pra gente se seguir por lá: ${window.location.origin}/`;
+    window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank');
+  } catch (e) { alert('Não consegui abrir o WhatsApp agora. Tente de novo em instantes.'); }
+};
 // Encolhe a foto do treino antes de enviar (máx. 1280px, JPEG): foto de
 // celular pesa vários MB e deixava o feed pesado pra todo mundo.
 function photoFileToDataUrl(file) {
