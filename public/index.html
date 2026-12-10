@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5f5f7">
 <title>BJJComm — Comunidade de Jiu-Jitsu</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/style.css?v=16">
+<link rel="stylesheet" href="/style.css?v=17">
 </head>
 <body>
 <div id="app">
@@ -154,6 +154,11 @@
       <h3 id="community-title">Comunidade</h3>
       <p id="community-count" class="muted"></p>
       <p class="muted">Todo mundo da sua academia, no Brasil e no mundo.</p>
+      <div class="card invite-card">
+        <h3>Chame sua equipe 🥋</h3>
+        <p class="muted">O BJJComm fica melhor com seus parceiros de treino aqui.</p>
+        <button class="btn-whatsapp-invite" onclick="inviteTrainingPartnerWhatsApp()">Chamar parceiro de treino no WhatsApp</button>
+      </div>
       <div id="weekly-ranking"></div>
       <div id="community-events"></div>
       <div id="feed-community"></div>
@@ -233,6 +238,6 @@
   </div>
 </div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="/app.js?v=43"></script>
+  <script src="/app.js?v=44"></script>
 </body>
 </html>
