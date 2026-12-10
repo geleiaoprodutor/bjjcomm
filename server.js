@@ -1228,7 +1228,39 @@ app.get('/api/moderation/stats', auth, requireModerator, async (req, res) => {
   const posts = (await pool.query(`SELECT COUNT(*)::int AS trainings, COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS rolls_month FROM posts WHERE status='active'`)).rows[0];
   const vids = (await pool.query(`SELECT COUNT(*)::int AS n FROM challenge_entries WHERE status='active'`)).rows[0];
   const reps = (await pool.query('SELECT COUNT(*)::int AS n FROM reports')).rows[0];
-  res.json({ accounts: acc.total, confirmed: acc.confirmed, profiles: prof.n, trainings: posts.trainings, rolls_month: posts.rolls_month, videos: vids.n, reports: reps.n, new_accounts_yesterday: acc.new_yesterday, new_accounts_today: acc.new_today });
+  const usage = (await pool.query(`
+    WITH real_accounts AS (
+      SELECT id FROM accounts
+      WHERE LOWER(email) NOT IN ('teste.muso@bjjcomm.com.br', 'teste.codigo@bjjcomm.com.br')
+    ), trainings AS (
+      SELECT p.id, p.account_id, p.created_at
+      FROM posts p JOIN real_accounts a ON a.id = p.account_id
+      WHERE p.kind = 'training' AND p.status = 'active'
+    ), recent_trainings AS (
+      SELECT * FROM trainings WHERE created_at >= NOW() - INTERVAL '7 days'
+    )
+    SELECT
+      (SELECT COUNT(*)::int FROM trainings
+       WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date - 1) AS trainings_yesterday,
+      (SELECT COUNT(*)::int FROM recent_trainings) AS trainings_7d,
+      (SELECT COUNT(*)::int FROM (
+        SELECT account_id FROM recent_trainings
+        UNION SELECT e.account_id FROM challenge_entries e JOIN real_accounts a ON a.id = e.account_id
+              WHERE e.status = 'active' AND e.created_at >= NOW() - INTERVAL '7 days'
+        UNION SELECT c.account_id FROM comments c JOIN real_accounts a ON a.id = c.account_id
+              WHERE c.created_at >= NOW() - INTERVAL '7 days'
+        UNION SELECT l.account_id FROM post_likes l JOIN real_accounts a ON a.id = l.account_id
+              WHERE l.created_at >= NOW() - INTERVAL '7 days'
+        UNION SELECT l.account_id FROM entry_likes l JOIN real_accounts a ON a.id = l.account_id
+              WHERE l.created_at >= NOW() - INTERVAL '7 days'
+        UNION SELECT f.follower_id FROM follows f JOIN real_accounts a ON a.id = f.follower_id
+              WHERE f.created_at >= NOW() - INTERVAL '7 days'
+      ) active) AS active_users_7d,
+      (SELECT COUNT(DISTINCT NULLIF(TRIM(CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END), ''))::int
+       FROM recent_trainings p JOIN profiles pr ON pr.account_id = p.account_id) AS active_academies_7d,
+      (SELECT COUNT(*)::int FROM accounts a
+       WHERE NOT EXISTS (SELECT 1 FROM profiles pr WHERE pr.account_id = a.id)) AS incomplete_profiles`)).rows[0];
+  res.json({ accounts: acc.total, confirmed: acc.confirmed, profiles: prof.n, trainings: posts.trainings, rolls_month: posts.rolls_month, videos: vids.n, reports: reps.n, new_accounts_yesterday: acc.new_yesterday, new_accounts_today: acc.new_today, trainings_yesterday: usage.trainings_yesterday, trainings_7d: usage.trainings_7d, active_users_7d: usage.active_users_7d, active_academies_7d: usage.active_academies_7d, incomplete_profiles: usage.incomplete_profiles });
 });
 app.get('/api/moderation/queue', auth, requireModerator, async (req, res) => {
   const r = await pool.query(
