@@ -37,6 +37,20 @@ const ACADEMIES = [
 const REPORT_REASONS = ['conteúdo impróprio/nudez','besteira/fora do tema','propaganda/divulgação','spam','outro'];
 const EVENT_TYPES = ['aulão','seminário','graduação','open mat','competição interna'];
 const MONTHLY_ROLL_TARGET = 36;
+const OFFICIAL_EMAIL = 'oficial@bjjcomm.com.br';
+async function officialAccountId() {
+  const r = await pool.query('SELECT id FROM accounts WHERE email=$1', [OFFICIAL_EMAIL]);
+  return r.rows.length ? r.rows[0].id : null;
+}
+// Toda conta da comunidade segue o perfil oficial do BJJComm (decisão do
+// Pedro, 2026-12-15): é por ele que chegam avisos, desafios e convites para
+// chamar mais gente. O seguir automático não gera notificação.
+async function ensureOfficialFollow(accountId) {
+  if (!accountId) return;
+  const oid = await officialAccountId();
+  if (!oid || String(oid) === String(accountId)) return;
+  await pool.query('INSERT INTO follows (follower_id, followed_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [accountId, oid]);
+}
 
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -96,6 +110,7 @@ async function initDb() {
   await pool.query(`UPDATE profiles SET city = TRIM(city) WHERE city IS NOT NULL AND city <> TRIM(city)`);
   // Selo de professor verificado: o moderador marca quem é professor de verdade.
   await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE`);
+  await pool.query(`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS official BOOLEAN NOT NULL DEFAULT FALSE`);
   // Troféus: posts de troféu (com vídeo do desafio, quando houver) e fim da semana do desafio.
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS video_data TEXT`);
   await pool.query(`ALTER TABLE posts ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'training'`);
@@ -221,6 +236,35 @@ async function initDb() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     read_at TIMESTAMPTZ
   )`);
+  // Perfil oficial do BJJComm DENTRO do app (decisão do Pedro, 2026-12-15):
+  // uma conta da própria plataforma, seguida por toda a comunidade, para
+  // publicar avisos, desafios e ativações ("chame sua equipe"). A conta não
+  // é de uma pessoa: ninguém entra nela; quem publica é o moderador, pela
+  // rota /api/moderation/official-posts.
+  let official = await pool.query('SELECT id FROM accounts WHERE email=$1', [OFFICIAL_EMAIL]);
+  if (!official.rows.length) {
+    official = await pool.query(
+      'INSERT INTO accounts (email, password_hash, confirmed, is_moderator) VALUES ($1,$2,TRUE,FALSE) RETURNING id',
+      [OFFICIAL_EMAIL, hashPassword(crypto.randomBytes(32).toString('hex'))]);
+  }
+  const officialId = official.rows[0].id;
+  await pool.query(
+    `INSERT INTO profiles (account_id, name, nickname, birthdate, belt, belt_degree, academy, academy_custom, professor, photo_data, bio, country, state, city, verified, official, updated_at)
+     VALUES ($1,'BJJComm','Perfil oficial','1990-01-01','Preta',0,'BJJComm',NULL,'Equipe BJJComm','/icon-512.png','A comunidade do Jiu-Jitsu. Avisos, desafios e novidades para todo mundo do tatame.','Brasil',NULL,NULL,TRUE,TRUE,NOW())
+     ON CONFLICT (account_id) DO UPDATE SET name='BJJComm', nickname='Perfil oficial', academy='BJJComm', professor='Equipe BJJComm',
+       photo_data='/icon-512.png', bio='A comunidade do Jiu-Jitsu. Avisos, desafios e novidades para todo mundo do tatame.', verified=TRUE, official=TRUE, updated_at=NOW()`,
+    [officialId]);
+  // Quem já tem conta passa a seguir o oficial agora; quem entrar depois
+  // segue ao confirmar o e-mail, entrar ou salvar o perfil.
+  await pool.query(
+    'INSERT INTO follows (follower_id, followed_id) SELECT id, $1 FROM accounts WHERE id <> $1 ON CONFLICT DO NOTHING',
+    [officialId]);
+  // Primeira publicação oficial: apresenta o perfil e já chama a galera.
+  await pool.query(
+    `INSERT INTO posts (account_id, note, rolls, minutes_per_roll, duration_minutes, kind)
+     SELECT $1, $2, 0, 6, 0, 'official'
+     WHERE NOT EXISTS (SELECT 1 FROM posts WHERE account_id = $1 AND kind = 'official')`,
+    [officialId, 'Oss! 🥋 Este é o perfil oficial do BJJComm. Todo mundo da comunidade segue este perfil para receber avisos, desafios e novidades. Viu como ficou bom? Agora chame sua equipe: toque no botão aqui embaixo e convide seus parceiros de treino. Quanto mais gente no tatame, melhor fica a comunidade.']);
 }
 const MONTH_NAMES_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 // Troféus: roda quando alguém abre o app (sem serviço externo de agenda).
@@ -306,7 +350,7 @@ function publicProfileRow(p) {
     academy: p.academy === 'Outra academia...' ? (p.academy_custom || 'Outra') : p.academy,
     professor: p.professor, photo_data: p.photo_data,
     bio: p.bio, country: p.country, state: p.state, city: p.city,
-    verified: !!p.verified
+    verified: !!p.verified, official: !!p.official
   };
 }
 async function statsFor(accountId) {
@@ -371,7 +415,7 @@ async function academyWeekTotals(academy, academyCustom, weekExpr) {
 }
 async function postsWithMeta(accountId, whereSql, params) {
   const r = await pool.query(
-    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.video_data, p.kind, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data, pr.verified,
+    `SELECT p.id, p.account_id, p.photo_data AS post_photo_data, p.video_data, p.kind, p.note, p.rolls, p.minutes_per_roll, p.duration_minutes, p.start_time, p.gi, p.status, p.created_at, pr.name, pr.nickname, pr.birthdate, pr.belt, pr.belt_degree, pr.academy, pr.academy_custom, pr.professor, pr.photo_data, pr.verified, pr.official,
             (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id = p.id) AS oss_count,
             EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.account_id = $1) AS oss_by_me,
             (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count,
@@ -474,6 +518,7 @@ app.post('/api/auth/confirm', async (req, res) => {
       'UPDATE accounts SET confirmed = TRUE, is_moderator = is_moderator OR $2 OR $3 WHERE email=$1 RETURNING id, email, is_moderator',
       [em, isFirst, pending.rows.length > 0]);
     await pool.query('DELETE FROM email_codes WHERE email=$1', [em]);
+    await ensureOfficialFollow(upd.rows[0].id);
     res.json({ ok: true, is_moderator: upd.rows[0].is_moderator, first_account: isFirst });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -485,6 +530,7 @@ app.post('/api/auth/login', async (req, res) => {
     if (!r.rows.length || !checkPassword(password || '', r.rows[0].password_hash))
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     if (!r.rows[0].confirmed) return res.status(403).json({ error: 'Confirme seu e-mail com o código de 6 dígitos antes de entrar.', needs_confirmation: true });
+    await ensureOfficialFollow(r.rows[0].id);
     const token = crypto.randomBytes(32).toString('hex');
     await pool.query("INSERT INTO sessions (account_id, token, expires_at) VALUES ($1,$2, NOW() + INTERVAL '30 days')", [r.rows[0].id, token]);
     res.json({ ok: true, token, is_moderator: r.rows[0].is_moderator });
@@ -524,6 +570,7 @@ app.post('/api/auth/google', async (req, res) => {
           } else if (!r.rows[0].confirmed) {
                   await pool.query('UPDATE accounts SET confirmed = TRUE WHERE email=$1', [em]);
           }
+          await ensureOfficialFollow(r.rows[0].id);
           const token = crypto.randomBytes(32).toString('hex');
           await pool.query("INSERT INTO sessions (account_id, token, expires_at) VALUES ($1,$2, NOW() + INTERVAL '30 days')", [r.rows[0].id, token]);
           res.json({ ok: true, token, is_moderator: r.rows[0].is_moderator });
@@ -547,6 +594,7 @@ app.get('/api/test-inbox', async (req, res) => {
 
 // ---------- perfil ----------
 app.get('/api/me', auth, async (req, res) => {
+  await ensureOfficialFollow(req.user.id);
   const p = await pool.query('SELECT * FROM profiles WHERE account_id=$1', [req.user.id]);
   // A data de nascimento e a academia personalizada só vão para o próprio dono do perfil (nunca para outros atletas).
   const prof = p.rows[0] ? { ...publicProfileRow(p.rows[0]), birthdate: p.rows[0].birthdate, academy_custom: p.rows[0].academy_custom } : null;
@@ -603,6 +651,7 @@ app.post('/api/profile', auth, async (req, res) => {
            SELECT 1 FROM academy_requests WHERE LOWER(TRIM(name)) = LOWER(TRIM($2)) AND status IN ('pending','approved'))`,
         [req.user.id, String(academy_custom).trim(), academy_location ? String(academy_location).trim() : null]);
     }
+    await ensureOfficialFollow(req.user.id);
     const p = await pool.query('SELECT * FROM profiles WHERE account_id=$1', [req.user.id]);
     res.json({ ok: true, profile: publicProfileRow(p.rows[0]) });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -653,10 +702,14 @@ app.get('/api/athletes/:id/followers', auth, async (req, res) => {
 app.post('/api/follow/:id', auth, async (req, res) => {
   if (String(req.params.id) === String(req.user.id)) return res.status(400).json({ error: 'Você não pode seguir a si mesmo.' });
   const ins = await pool.query('INSERT INTO follows (follower_id, followed_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.id]);
-  if (ins.rowCount) await notify(req.params.id, req.user.id, 'follow', null, null, null);
+  const oid = await officialAccountId();
+  if (ins.rowCount && String(req.params.id) !== String(oid)) await notify(req.params.id, req.user.id, 'follow', null, null, null);
   res.json({ ok: true, following: true });
 });
 app.delete('/api/follow/:id', auth, async (req, res) => {
+  const oid = await officialAccountId();
+  if (String(req.params.id) === String(oid))
+    return res.status(400).json({ error: 'O perfil oficial do BJJComm é seguido por toda a comunidade.' });
   await pool.query('DELETE FROM follows WHERE follower_id=$1 AND followed_id=$2', [req.user.id, req.params.id]);
   res.json({ ok: true, following: false });
 });
@@ -701,7 +754,10 @@ app.get('/api/feed/community', auth, async (req, res) => {
   if (!me.rows.length) return res.json({ posts: [], entries: [], member_count: 0, needs_profile: true });
   const ac = me.rows[0];
   const academyName = ac.academy === 'Outra academia...' ? ac.academy_custom : ac.academy;
-  const posts = await postsWithMeta(req.user.id, 'AND (pr.academy = $2 OR (pr.academy = $3 AND pr.academy_custom = $4))',
+  // O perfil oficial do BJJComm aparece na Comunidade de todas as academias:
+  // os avisos e ativações dele são para a comunidade inteira, não para uma
+  // academia só.
+  const posts = await postsWithMeta(req.user.id, 'AND (pr.official = TRUE OR pr.academy = $2 OR (pr.academy = $3 AND pr.academy_custom = $4))',
     [req.user.id, ac.academy, 'Outra academia...', ac.academy_custom]);
   // Quantas pessoas estão nessa comunidade (só o número, sem listar quem são).
   const mc = await pool.query(
@@ -883,9 +939,12 @@ app.delete('/api/comments/:id', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Excluir o próprio post (só o dono; some do feed, das estatísticas e da contagem do desafio mensal).
+// Excluir post: o dono, ou um moderador (ex.: apagar um post oficial
+// publicado por engano). Some do feed, das estatísticas e do desafio mensal.
 app.delete('/api/posts/:id', auth, async (req, res) => {
-  const p = await pool.query('SELECT id FROM posts WHERE id=$1 AND account_id=$2 AND status=$3', [req.params.id, req.user.id, 'active']);
+  const p = req.user.is_moderator
+    ? await pool.query('SELECT id FROM posts WHERE id=$1 AND status=$2', [req.params.id, 'active'])
+    : await pool.query('SELECT id FROM posts WHERE id=$1 AND account_id=$2 AND status=$3', [req.params.id, req.user.id, 'active']);
   if (!p.rows.length) return res.status(404).json({ error: 'Post não encontrado.' });
   await pool.query("UPDATE posts SET status='removed' WHERE id=$1", [req.params.id]);
   res.json({ ok: true });
@@ -1223,15 +1282,15 @@ app.get('/api/moderation/stats', auth, requireModerator, async (req, res) => {
   const acc = (await pool.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE confirmed)::int AS confirmed,
       COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date - 1)::int AS new_yesterday,
           COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date)::int AS new_today
-              FROM accounts`)).rows[0];
-  const prof = (await pool.query('SELECT COUNT(*)::int AS n FROM profiles')).rows[0];
-  const posts = (await pool.query(`SELECT COUNT(*)::int AS trainings, COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS rolls_month FROM posts WHERE status='active'`)).rows[0];
+              FROM accounts WHERE email <> '${OFFICIAL_EMAIL}'`)).rows[0];
+  const prof = (await pool.query(`SELECT COUNT(*)::int AS n FROM profiles WHERE official IS NOT TRUE`)).rows[0];
+  const posts = (await pool.query(`SELECT COUNT(*)::int AS trainings, COALESCE(SUM(CASE WHEN date_trunc('month', created_at) = date_trunc('month', NOW()) THEN rolls ELSE 0 END),0)::int AS rolls_month FROM posts WHERE status='active' AND kind <> 'official'`)).rows[0];
   const vids = (await pool.query(`SELECT COUNT(*)::int AS n FROM challenge_entries WHERE status='active'`)).rows[0];
   const reps = (await pool.query('SELECT COUNT(*)::int AS n FROM reports')).rows[0];
   const usage = (await pool.query(`
     WITH real_accounts AS (
       SELECT id FROM accounts
-      WHERE LOWER(email) NOT IN ('teste.muso@bjjcomm.com.br', 'teste.codigo@bjjcomm.com.br')
+      WHERE LOWER(email) NOT IN ('teste.muso@bjjcomm.com.br', 'teste.codigo@bjjcomm.com.br', '${OFFICIAL_EMAIL}')
     ), trainings AS (
       SELECT p.id, p.account_id, p.created_at
       FROM posts p JOIN real_accounts a ON a.id = p.account_id
@@ -1255,6 +1314,7 @@ app.get('/api/moderation/stats', auth, requireModerator, async (req, res) => {
               WHERE l.created_at >= NOW() - INTERVAL '7 days'
         UNION SELECT f.follower_id FROM follows f JOIN real_accounts a ON a.id = f.follower_id
               WHERE f.created_at >= NOW() - INTERVAL '7 days'
+                AND NOT EXISTS (SELECT 1 FROM profiles op WHERE op.account_id = f.followed_id AND op.official)
       ) active) AS active_users_7d,
       (SELECT COUNT(DISTINCT NULLIF(TRIM(CASE WHEN pr.academy = 'Outra academia...' THEN pr.academy_custom ELSE pr.academy END), ''))::int
        FROM recent_trainings p JOIN profiles pr ON pr.account_id = p.account_id) AS active_academies_7d,
@@ -1271,6 +1331,25 @@ app.get('/api/moderation/queue', auth, requireModerator, async (req, res) => {
      WHERE p.id IN (SELECT post_id FROM reports) AND p.status IN ('active','hidden')
      ORDER BY report_count DESC`);
   res.json({ queue: r.rows });
+});
+// Publicar como o perfil oficial do BJJComm: só moderador (Pedro/Michelle).
+// O post entra no Tatame de todo mundo (todos seguem o oficial) e na
+// Comunidade de todas as academias.
+app.post('/api/moderation/official-posts', auth, requireModerator, async (req, res) => {
+  try {
+    const note = String(req.body.note || '').trim();
+    if (!note) return res.status(400).json({ error: 'Escreva o texto do post oficial.' });
+    if (note.length > 1000) return res.status(400).json({ error: 'Texto muito longo (máx. 1000 caracteres).' });
+    const photo = req.body.photo_data || null;
+    if (photo && !String(photo).startsWith('data:image/')) return res.status(400).json({ error: 'Arquivo de foto inválido.' });
+    const oid = await officialAccountId();
+    if (!oid) return res.status(500).json({ error: 'Perfil oficial ainda não foi criado.' });
+    const r = await pool.query(
+      `INSERT INTO posts (account_id, photo_data, note, rolls, minutes_per_roll, duration_minutes, kind)
+       VALUES ($1,$2,$3,0,6,0,'official') RETURNING id`,
+      [oid, photo, note]);
+    res.json({ ok: true, id: r.rows[0].id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/moderation/add', auth, requireModerator, async (req, res) => {
   const em = String(req.body.email || '').toLowerCase().trim();

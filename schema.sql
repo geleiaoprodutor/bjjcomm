@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   academy_custom TEXT,
   professor TEXT NOT NULL,
   verified BOOLEAN NOT NULL DEFAULT FALSE,
+  official BOOLEAN NOT NULL DEFAULT FALSE,
   bio TEXT,
   country TEXT,
   state TEXT,
