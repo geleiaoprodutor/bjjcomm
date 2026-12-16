@@ -7,7 +7,8 @@ header{display:flex;align-items:center;gap:10px;margin:0 calc(50% - 50vw);paddin
 #who{flex:1;color:#aeaeb2;font-size:13px;text-align:right}
 .card{background:#ffffff;border:1px solid #e5e5ea;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 h2,h3{margin:0 0 8px}.muted{color:#6e6e73;font-size:14px}
-input,select,button{width:100%;padding:11px;margin:6px 0;border-radius:10px;border:1px solid #d1d1d6;background:#ffffff;color:#1c1c1e;font-size:15px}
+input,select,button,textarea{width:100%;padding:11px;margin:6px 0;border-radius:10px;border:1px solid #d1d1d6;background:#ffffff;color:#1c1c1e;font-size:15px}
+textarea{resize:vertical;font-family:inherit}
 button{background:#c8102e;border:none;font-weight:700;cursor:pointer;color:#ffffff}
 button.secondary{background:#efeff1;color:#1c1c1e}button.link{background:none;color:#c8102e;width:auto;padding:0}
 label{font-size:14px;color:#3a3a3c;display:block;margin-top:8px}

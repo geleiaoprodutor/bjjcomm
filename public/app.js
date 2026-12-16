@@ -125,29 +125,36 @@ async function loadAcademies() {
 function verifiedBadge(p) {
   return p && p.verified ? '<span class="verified-badge" title="Professor verificado">✓</span>' : '';
 }
+function officialBadge(p) {
+  return p && p.official ? '<span class="badge">OFICIAL</span>' : '';
+}
 
 function postCard(p, hideFollow) {
   const a = p.athlete;
-  const canReport = me && p.account_id !== me.account.id;
+  const official = !!a.official || p.kind === 'official';
+  const canReport = me && p.account_id !== me.account.id && !official;
   return `<article class="card post">
     ${canReport ? `<button class="report" onclick="reportPost(${p.id})">Denunciar</button>` : ''}
     <div class="post-head" onclick="openAthlete(${p.account_id})">
       ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
-      <div><b>${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
-      <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
-      ${beltHTML(a.belt, a.belt_degree, true)}</div>
+      <div><b>${esc(a.name)}</b>${verifiedBadge(a)}${officialBadge(a)} ${!official && a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+      ${official
+        ? '<span class="muted">Perfil oficial · A comunidade do Jiu-Jitsu</span>'
+        : `<span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
+      ${beltHTML(a.belt, a.belt_degree, true)}`}</div>
     </div>
     ${p.photo_data ? `<img class="post-photo" src="${mediaUrl(p.photo_data)}" onclick="zoomPhoto(this.src)">` : ''}
     ${p.video_data ? `<video src="${mediaUrl(p.video_data)}" controls></video>` : ''}
-    <p>${p.kind === 'trophy' ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
-    ${p.kind === 'trophy' ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
-    <p class="muted">${p.start_time ? 'Início do treino: ' + new Date(p.start_time).toLocaleString('pt-BR') + ' · ' : ''}Postado em ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
+    <p>${p.kind === 'trophy' || official ? `<b>${esc(p.note || '')}</b>` : esc(p.note || '')}</p>
+    ${official ? '<button class="btn-whatsapp-invite" onclick="inviteTrainingPartnerWhatsApp()">Chamar minha equipe no WhatsApp</button>' : ''}
+    ${p.kind === 'trophy' || official ? '' : `<p><span class="badge">${p.rolls} rolas</span><span class="badge">${p.minutes_per_roll} min/rola</span><span class="badge">Total rolas: ${p.total_roll_minutes} min</span><span class="badge">${p.duration_minutes} min de treino</span></p>`}
+    <p class="muted">${!official && p.start_time ? 'Início do treino: ' + new Date(p.start_time).toLocaleString('pt-BR') + ' · ' : ''}Postado em ${new Date(p.created_at).toLocaleString('pt-BR')}</p>
     <button data-oss-post="${p.id}" onclick="ossPost(${p.id}, this)">${p.oss_by_me ? 'Oss! ✓' : 'Oss'} (${p.oss_count})</button>
     ${p.oss_count ? `<button class="link" data-oss-who="post-${p.id}" onclick="showOss('post', ${p.id})">Ver quem deu Oss</button>` : ''}
     <button class="secondary comment-toggle" data-post="${p.id}" onclick="toggleComments(${p.id}, this)">💬 Comentários (${p.comment_count || 0})</button>
     <div class="comments" data-post="${p.id}" hidden></div>
-    ${me && !hideFollow && p.account_id !== me.account.id ? (p.following ? `<button class="secondary" onclick="unfollowAthlete(${p.account_id})">Seguindo ✓</button>` : `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>`) : ''}
-    ${me && p.account_id === me.account.id ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
+    ${official ? '<button class="secondary" disabled>Seguindo ✓ · Oficial</button>' : (me && !hideFollow && p.account_id !== me.account.id ? (p.following ? `<button class="secondary" onclick="unfollowAthlete(${p.account_id})">Seguindo ✓</button>` : `<button class="secondary" onclick="followAthlete(${p.account_id}, this)">Seguir</button>`) : '')}
+    ${me && (p.account_id === me.account.id || (official && me.account.is_moderator)) ? `<button class="secondary" onclick="deletePost(${p.id})">Excluir</button>` : ''}
   </article>`;
 }
 window.deletePost = async (id) => {
@@ -336,17 +343,19 @@ window.openAthlete = async (id) => {
     $('athlete-detail').innerHTML = `
       <div class="profile-top">
         ${d.athlete.photo_data ? `<img class="avatar-lg" src="${d.athlete.photo_data}" onclick="zoomPhoto(this.src)">` : '<div class="avatar-lg" style="background:#333"></div>'}
-        ${followCountsHTML(d.athlete.account_id, d.stats.trainings, d.followers_count, d.following_count, id)}
+        ${followCountsHTML(d.athlete.account_id, d.stats.trainings, d.followers_count, d.following_count, id, d.athlete.official ? 'posts' : 'treinos')}
       </div>
-      <h2>${esc(d.athlete.name)}${verifiedBadge(d.athlete)} ${d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
-      <p>${esc(d.athlete.category)}</p>
-      ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}
+      <h2>${esc(d.athlete.name)}${verifiedBadge(d.athlete)}${officialBadge(d.athlete)} ${!d.athlete.official && d.athlete.nickname ? `“${esc(d.athlete.nickname)}”` : ''}</h2>
+      ${d.athlete.official ? '<p>Perfil oficial · A comunidade do Jiu-Jitsu</p>' : `<p>${esc(d.athlete.category)}</p>
+      ${beltHTML(d.athlete.belt, d.athlete.belt_degree)}`}
       ${d.athlete.bio ? `<p class="bio">“${esc(d.athlete.bio)}”</p>` : ''}
-      ${locationHTML(d.athlete) ? `<p class="muted">📍 ${locationHTML(d.athlete)}</p>` : ''}
-      <p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>
-      <div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div>
+      ${!d.athlete.official && locationHTML(d.athlete) ? `<p class="muted">📍 ${locationHTML(d.athlete)}</p>` : ''}
+      ${d.athlete.official ? '' : `<p>${esc(d.athlete.academy)} · Mestre/professor: ${esc(d.athlete.professor)}</p>`}
+      ${d.athlete.official
+        ? `<div class="stats"><div><b>${d.stats.trainings}</b>Publicações</div></div><button class="secondary" disabled>Seguindo ✓ · Oficial</button><button class="btn-whatsapp-invite" onclick="inviteTrainingPartnerWhatsApp()">Chamar minha equipe no WhatsApp</button>`
+        : `<div class="stats"><div><b>${d.stats.trainings}</b>Treinos</div><div><b>${Math.floor(d.stats.mat_minutes / 60)}h${d.stats.mat_minutes % 60 ? ' ' + (d.stats.mat_minutes % 60) + 'min' : ''}</b>Tempo de tatame</div><div><b>${d.stats.rolls_month}</b>Rolas no mês</div><div><b>${d.stats.seals}</b>Selos de desafio</div><div><b>${d.stats.trophies || 0}</b>Troféus</div><div><b>${d.stats.streak_weeks || 0}</b>semanas seguidas treinando</div></div>
       ${!d.is_me ? `<button onclick="followAthlete(${d.athlete.account_id}, this)">${d.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '<button onclick="showProfileForm()">✏️ Editar perfil</button>'}
-      ${me?.account?.is_moderator && !d.is_me ? `<button class="secondary" onclick="toggleVerify(${d.athlete.account_id}, ${!!d.athlete.verified})">${d.athlete.verified ? 'Remover verificação' : 'Marcar como verificado'}</button>` : ''}`;
+      ${me?.account?.is_moderator && !d.is_me ? `<button class="secondary" onclick="toggleVerify(${d.athlete.account_id}, ${!!d.athlete.verified})">${d.athlete.verified ? 'Remover verificação' : 'Marcar como verificado'}</button>` : ''}`}`;
     $('athlete-posts').innerHTML = uniqPosts(d.posts).map(p => postCard(p, true)).join('') || '<p class="muted">Ainda sem posts.</p>';
   } catch (e) { alert(e.message); }
 };
@@ -621,12 +630,12 @@ async function searchAthletes() {
       <div class="card post">
         <div class="post-head" onclick="openAthlete(${a.account_id})">
           ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
-          <div><b>${esc(a.name)}</b>${verifiedBadge(a)} ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
-          <span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
+          <div><b>${esc(a.name)}</b>${verifiedBadge(a)}${officialBadge(a)} ${!a.official && a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+          ${a.official ? '<span class="muted">Perfil oficial · A comunidade do Jiu-Jitsu</span>' : `<span class="muted">${esc(a.category)} · ${esc(a.academy)} · Mestre ${esc(a.professor)}</span>
           ${locationHTML(a) ? `<br><span class="muted">📍 ${locationHTML(a)}</span>` : ''}
-          ${beltHTML(a.belt, a.belt_degree, true)}</div>
+          ${beltHTML(a.belt, a.belt_degree, true)}`}</div>
         </div>
-        ${!a.is_me ? `<button onclick="followAthlete(${a.account_id}, this)">${a.following ? 'Seguindo ✓' : 'Seguir'}</button>` : ''}
+        ${a.official ? '<button class="secondary" disabled>Seguindo ✓ · Oficial</button>' : (!a.is_me ? `<button onclick="followAthlete(${a.account_id}, this)">${a.following ? 'Seguindo ✓' : 'Seguir'}</button>` : '')}
       </div>`).join('') || '<p class="muted">Ninguém com esse nome. Confira a escrita ou peça pra ele criar a conta no BJJComm.</p>';
   } catch (e) { $('search-results').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
@@ -637,9 +646,9 @@ $('search-q').oninput = () => { clearTimeout(window._searchT); window._searchT =
 // tocar no número abre a lista NUMA TELA SÓ DELA (não embaixo do feed).
 let currentFollows = null;
 let currentAthleteId = null;
-function followCountsHTML(id, posts, followers, following, returnTo) {
+function followCountsHTML(id, posts, followers, following, returnTo, postsLabel = 'treinos') {
   return `<div class="follow-counts">
-    <div class="fc"><b id="fc-posts-${id}">${posts}</b><span>treinos</span></div>
+    <div class="fc"><b id="fc-posts-${id}">${posts}</b><span>${postsLabel}</span></div>
     <button class="fc" onclick="showFollowsList(${id},'followers','${returnTo}')"><b id="fc-followers-${id}">${followers}</b><span>seguidores</span></button>
     <button class="fc" onclick="showFollowsList(${id},'following','${returnTo}')"><b id="fc-following-${id}">${following}</b><span>seguindo</span></button>
   </div>`;
@@ -662,10 +671,10 @@ async function showFollowsList(id, kind, returnTo) {
       <div class="follows-row">
         <div class="post-head" onclick="openAthlete(${a.account_id})">
           ${a.photo_data ? `<img class="avatar" src="${a.photo_data}">` : '<div class="avatar"></div>'}
-          <div><b>${esc(a.name)}</b> ${a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
-          <span class="muted">${esc(a.category)} · ${esc(a.academy)}</span></div>
+          <div><b>${esc(a.name)}</b>${officialBadge(a)} ${!a.official && a.nickname ? `“${esc(a.nickname)}”` : ''}<br>
+          <span class="muted">${a.official ? 'Perfil oficial · A comunidade do Jiu-Jitsu' : `${esc(a.category)} · ${esc(a.academy)}`}</span></div>
         </div>
-        ${a.is_me ? '' : a.following ? `<button class="secondary" onclick="unfollowAthlete(${a.account_id})">Deixar de seguir</button>` : `<button onclick="followAthlete(${a.account_id}, this)">Seguir de volta</button>`}
+        ${a.official ? '<button class="secondary" disabled>Seguindo ✓ · Oficial</button>' : (a.is_me ? '' : a.following ? `<button class="secondary" onclick="unfollowAthlete(${a.account_id})">Deixar de seguir</button>` : `<button onclick="followAthlete(${a.account_id}, this)">Seguir de volta</button>`)}
       </div>`;
     panel.innerHTML = `<h3>${title} (${d.athletes.length})</h3>` +
       (d.athletes.map(row).join('') || `<p class="muted">${kind === 'followers' ? 'Ninguém segue ainda.' : 'Ainda não segue ninguém. Busque um amigo na aba Buscar.'}</p>`);
@@ -949,6 +958,24 @@ $('btn-post').onclick = async () => {
 };
 $('btn-add-mod').onclick = async () => {
   try { const d = await api('/api/moderation/add', { method: 'POST', body: JSON.stringify({ email: $('mod-email').value }) }); $('mod-msg').textContent = d.message; $('mod-msg').className = 'msg ok'; } catch (e) { $('mod-msg').textContent = e.message; }
+};
+// Post oficial do BJJComm (só moderador vê o botão): publica no perfil
+// oficial, que toda a comunidade segue.
+$('btn-official-post').onclick = async () => {
+  const btn = $('btn-official-post');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const body = { note: $('official-post-text').value };
+    const f = $('official-post-photo').files[0];
+    if (f) body.photo_data = await photoFileToDataUrl(f);
+    await api('/api/moderation/official-posts', { method: 'POST', body: JSON.stringify(body) });
+    $('official-post-text').value = ''; $('official-post-photo').value = '';
+    $('official-post-msg').textContent = 'Post oficial publicado! Já está no Tatame de todo mundo.';
+    $('official-post-msg').className = 'msg ok';
+    loadFeeds();
+  } catch (e) { $('official-post-msg').textContent = e.message; $('official-post-msg').className = 'msg'; }
+  finally { btn.disabled = false; }
 };
 
 // Init
