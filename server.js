@@ -495,7 +495,7 @@ app.post('/api/auth/register', async (req, res) => {
     } else {
       code = String(Math.floor(100000 + Math.random() * 900000));
       await pool.query("DELETE FROM email_codes WHERE email=$1", [em]);
-      await pool.query("INSERT INTO email_codes (email, code, expires_at) VALUES ($1,$2, NOW() + INTERVAL '15 minutes')",
+      await pool.query("INSERT INTO email_codes (email, code, expires_at) VALUES ($1,$2, NOW() + INTERVAL '60 minutes')",
         [em, code]);
     }
     const sent = await sendEmailCode(em, code);
