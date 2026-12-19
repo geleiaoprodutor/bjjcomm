@@ -1342,12 +1342,15 @@ app.post('/api/moderation/official-posts', auth, requireModerator, async (req, r
     if (note.length > 1000) return res.status(400).json({ error: 'Texto muito longo (máx. 1000 caracteres).' });
     const photo = req.body.photo_data || null;
     if (photo && !String(photo).startsWith('data:image/')) return res.status(400).json({ error: 'Arquivo de foto inválido.' });
+    const video = req.body.video_data || null;
+    if (video && !String(video).startsWith('data:video/')) return res.status(400).json({ error: 'Arquivo de vídeo inválido.' });
+    if (photo && video) return res.status(400).json({ error: 'Envie foto OU vídeo, não os dois.' });
     const oid = await officialAccountId();
     if (!oid) return res.status(500).json({ error: 'Perfil oficial ainda não foi criado.' });
     const r = await pool.query(
-      `INSERT INTO posts (account_id, photo_data, note, rolls, minutes_per_roll, duration_minutes, kind)
-       VALUES ($1,$2,$3,0,6,0,'official') RETURNING id`,
-      [oid, photo, note]);
+      `INSERT INTO posts (account_id, photo_data, video_data, note, rolls, minutes_per_roll, duration_minutes, kind)
+       VALUES ($1,$2,$3,$4,0,6,0,'official') RETURNING id`,
+      [oid, photo, video, note]);
     res.json({ ok: true, id: r.rows[0].id });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
