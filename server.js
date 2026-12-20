@@ -483,6 +483,11 @@ app.post('/api/auth/register', async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password || password.length < 6) return res.status(400).json({ error: 'Informe e-mail e uma senha com pelo menos 6 caracteres.' });
     const em = String(email).toLowerCase().trim();
+    // Conta já confirmada NÃO pode ser "recriada": sem esta trava, tocar em
+    // "Criar conta" com o e-mail de outra pessoa trocava a senha dela.
+    const account = await pool.query('SELECT confirmed FROM accounts WHERE email=$1', [em]);
+    if (account.rows.length && account.rows[0].confirmed)
+      return res.status(409).json({ error: 'Esse e-mail já tem conta no BJJComm. Toque em "Entrar" com sua senha.' });
     await pool.query('INSERT INTO accounts (email, password_hash) VALUES ($1,$2) ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash',
       [em, hashPassword(password)]);
     // Reaproveita um código ainda válido: se a pessoa tocar em "Criar conta" de
@@ -499,9 +504,9 @@ app.post('/api/auth/register', async (req, res) => {
         [em, code]);
     }
     const sent = await sendEmailCode(em, code);
-    // Beta: sem provedor de e-mail, o código aparece na tela / caixa de teste.
-    res.json({ ok: true, email_sent: sent.delivered, test_code: sent.test_inbox ? code : undefined,
-      message: sent.delivered ? 'Código enviado para seu e-mail.' : 'Sem provedor de e-mail configurado (beta): o código aparece na tela e na caixa de entrada de teste dentro do app.' });
+    // O código NUNCA volta na resposta: ele só existe no e-mail da pessoa.
+    res.json({ ok: true, email_sent: sent.delivered,
+      message: sent.delivered ? 'Código enviado para seu e-mail.' : 'Não consegui enviar o código agora. Confere o e-mail e toca em "Criar conta" de novo daqui a pouco.' });
   } catch (e) { res.status(500).json({ error: 'Não foi possível criar a conta: ' + e.message }); }
 });
 
@@ -581,15 +586,6 @@ app.post('/api/auth/logout', auth, async (req, res) => {
   const token = String(req.headers.authorization || '').replace(/^Bearer /i, '');
   await pool.query('DELETE FROM sessions WHERE token=$1', [token]);
   res.json({ ok: true });
-});
-
-// Caixa de entrada de teste (beta): mostra o último código gerado para o e-mail.
-app.get('/api/test-inbox', async (req, res) => {
-  const em = String(req.query.email || '').toLowerCase().trim();
-  if (!em) return res.status(400).json({ error: 'Informe o e-mail.' });
-  const r = await pool.query('SELECT code, expires_at FROM email_codes WHERE email=$1 ORDER BY created_at DESC LIMIT 1', [em]);
-  res.json({ email: em, code: r.rows[0] ? r.rows[0].code : null, expires_at: r.rows[0] ? r.rows[0].expires_at : null,
-    note: 'Beta: sem provedor de e-mail configurado, o código aparece aqui. Com a Resend configurada, ele chega por e-mail de verdade.' });
 });
 
 // ---------- perfil ----------
