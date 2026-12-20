@@ -795,7 +795,6 @@ $('btn-register').onclick = async () => {
   try {
     const d = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: $('auth-email').value, password: $('auth-pass').value }) });
     $('auth-msg').textContent = d.message; $('auth-msg').className = 'msg ok'; $('confirm-box').hidden = false;
-    if (d.test_code) $('inbox-msg').textContent = 'Código de teste (beta): ' + d.test_code;
   } catch (e) { $('auth-msg').textContent = e.message; }
   finally { btn.disabled = false; }
 };
@@ -847,9 +846,6 @@ $('btn-confirm').onclick = async () => {
     $('auth-msg').textContent = 'E-mail confirmado! Agora entre com sua senha.'; $('auth-msg').className = 'msg ok';
     if (d.is_moderator) $('auth-msg').textContent += ' Você é moderador(a).';
   } catch (e) { $('auth-msg').textContent = e.message + ' Se o código venceu, toque em "Criar conta" de novo (mesmo e-mail e mesma senha) pra receber um código novo.'; }
-};
-$('btn-inbox').onclick = async () => {
-  try { const d = await api(`/api/test-inbox?email=${encodeURIComponent($('auth-email').value)}`); $('inbox-msg').textContent = d.code ? `Código na caixa de teste: ${d.code}` : 'Nenhum código para esse e-mail.'; } catch (e) { $('inbox-msg').textContent = e.message; }
 };
 
 // Perfil
